@@ -59,11 +59,11 @@ export async function GET(req: NextRequest) {
         const e = toAppError(err);
         if (e.status >= 500) throw err;
         logger.warn('auth.google_link_rejected', { category: 'auth', code: e.code, status: e.status });
-        const res = NextResponse.redirect(new URL(`/account/profile?link_error=${encodeURIComponent(e.code)}`, req.url));
+        const res = NextResponse.redirect(new URL(`/account?link_error=${encodeURIComponent(e.code)}`, req.url));
         res.cookies.delete(stateCookie.name);
         return res;
       }
-      const res = NextResponse.redirect(new URL('/account/profile?linked=google', req.url));
+      const res = NextResponse.redirect(new URL('/account?linked=google', req.url));
       res.cookies.delete(stateCookie.name);
       res.headers.set('cache-control', 'no-store');
       return res;

@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { prisma } from '@20mart/database';
@@ -6,6 +7,8 @@ import { getCurrentCustomer } from '@20mart/server/next';
 import { orderStatusLabel } from '@20mart/server';
 import { Heart, MapPin, Package, Truck } from 'lucide-react';
 import { AccountLayout } from '../../components/AccountLayout';
+import { ProfileCard } from '../../components/ProfileCard';
+import { DeleteAccount, SignInMethods } from '../../components/AccountSecurity';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,8 +33,9 @@ export default async function AccountDashboard() {
     { label: 'Wishlist', value: wishlist, href: '/account/wishlist', icon: Heart },
   ];
   return (
-    <AccountLayout title={`Hi${customer.name ? `, ${customer.name.split(' ')[0]}` : ''}`} subtitle="Manage your orders, addresses and profile.">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+    <AccountLayout title="My Account" subtitle="Manage your orders, addresses and profile.">
+      <ProfileCard />
+      <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {tiles.map((t) => (
           <Link key={t.label} href={t.href} className="rounded-2xl border border-line-subtle bg-surface p-3 hover:border-brand-orange-200">
             <t.icon className="h-4 w-4 text-brand-orange" />
@@ -60,6 +64,12 @@ export default async function AccountDashboard() {
             </Link>
           </p>
         )}
+      </div>
+      <div className="mt-6 space-y-6 border-t border-line-subtle pt-5">
+        <Suspense fallback={null}>
+          <SignInMethods />
+        </Suspense>
+        <DeleteAccount />
       </div>
     </AccountLayout>
   );

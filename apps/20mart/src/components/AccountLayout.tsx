@@ -8,7 +8,6 @@ import {
   ShoppingBag,
   Heart,
   Tag,
-  User,
   MapPin,
   Settings,
   HelpCircle,
@@ -42,7 +41,6 @@ export const AccountLayout: React.FC<AccountLayoutProps> = ({
     { key: 'coupons', label: 'My Coupons', href: '/account/coupons', icon: Tag },
     { key: 'notifications', label: 'Notifications', href: '/account/notifications', icon: Bell },
     { key: 'addresses', label: 'My Addresses', href: '/account/addresses', icon: MapPin },
-    { key: 'profile', label: 'Profile Details', href: '/account/profile', icon: User },
     { key: 'settings', label: 'Email Preferences', href: '/account/settings', icon: Settings },
     { key: 'help', label: 'Help & Support', href: '/contact', icon: HelpCircle },
   ];
@@ -53,31 +51,42 @@ export const AccountLayout: React.FC<AccountLayoutProps> = ({
     router.refresh();
   };
 
+  const phoneDigits = user?.phoneNumber?.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
   const initials =
-    (user?.name || user?.email || '?')
+    (user?.name || user?.email || '')
       .split(/[\s@]/)
       .filter(Boolean)
       .slice(0, 2)
       .map((n) => n[0]?.toUpperCase())
-      .join('') || '?';
+      .join('') ||
+    (phoneDigits ? phoneDigits.slice(0, 2) : '?');
 
+  const onAccountHome = pathname === '/account';
   const isActive = (item: (typeof navItems)[number]) => (activeKey ? activeKey === item.key : pathname === item.href);
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-10 pt-3 sm:px-6 sm:pt-4">
       {/* Mobile: compact identity + horizontally scrolling section tabs */}
       <div className="mb-3 md:hidden">
-        <div className="mb-2 flex items-center gap-3">
-          {user?.image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={user.image} alt="" referrerPolicy="no-referrer" className="h-9 w-9 shrink-0 rounded-full object-cover" />
-          ) : (
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-green text-xs font-semibold text-white">{initials}</span>
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-ink">{user?.name || 'My Account'}</p>
-            <p className="truncate text-2xs text-ink-500">{user?.email || user?.phoneNumber || ' '}</p>
-          </div>
+        <div className="mb-2 flex items-center gap-2">
+          <Link
+            href="/account"
+            aria-current={onAccountHome ? 'page' : undefined}
+            className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/50 ${
+              onAccountHome ? 'bg-brand-orange-50 ring-1 ring-brand-orange/30' : 'hover:bg-surface-muted'
+            }`}
+          >
+            {user?.image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={user.image} alt="" referrerPolicy="no-referrer" className="h-9 w-9 shrink-0 rounded-full object-cover" />
+            ) : (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-green text-xs font-semibold text-white">{initials}</span>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-ink">{user?.name || 'My Account'}</p>
+              <p className="truncate text-2xs text-ink-500">{user?.email || user?.phoneNumber || ' '}</p>
+            </div>
+          </Link>
           <button
             type="button"
             onClick={handleLogout}
@@ -112,17 +121,25 @@ export const AccountLayout: React.FC<AccountLayoutProps> = ({
       <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-12 lg:gap-6">
         {/* Desktop/tablet sidebar */}
         <aside className="sticky top-24 hidden space-y-3 rounded-2xl border border-line-subtle bg-surface p-3 md:col-span-4 md:block lg:col-span-3">
-          <div className="flex items-center gap-3 border-b border-line-subtle px-1 pb-3">
-            {user?.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={user.image} alt="" referrerPolicy="no-referrer" className="h-10 w-10 shrink-0 rounded-full object-cover" />
-            ) : (
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-green text-sm font-semibold text-white">{initials}</div>
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-ink">{user?.name || 'My Account'}</p>
-              <p className="truncate text-2xs text-ink-500">{user?.email || user?.phoneNumber || ' '}</p>
-            </div>
+          <div className="border-b border-line-subtle pb-2.5">
+            <Link
+              href="/account"
+              aria-current={onAccountHome ? 'page' : undefined}
+              className={`flex items-center gap-3 rounded-xl p-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/50 ${
+                onAccountHome ? 'bg-brand-orange-50 ring-1 ring-brand-orange/30' : 'hover:bg-surface-muted'
+              }`}
+            >
+              {user?.image ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={user.image} alt="" referrerPolicy="no-referrer" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+              ) : (
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-green text-sm font-semibold text-white">{initials}</div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-ink">{user?.name || 'My Account'}</p>
+                <p className="truncate text-2xs text-ink-500">{user?.email || user?.phoneNumber || ' '}</p>
+              </div>
+            </Link>
           </div>
 
           <nav aria-label="Account sections" className="space-y-0.5">

@@ -48,7 +48,7 @@ export function SignInMethods() {
       void refreshUser();
     }
     if (code) setError(LINK_ERRORS[code] ?? 'We could not link that account. Please try again.');
-    router.replace('/account/profile', { scroll: false });
+    router.replace('/account', { scroll: false });
   }, [params, router, refreshUser, showToast]);
 
   if (!user) return null;
@@ -119,7 +119,7 @@ export function SignInMethods() {
       <Modal isOpen={phoneOpen} onClose={() => setPhoneOpen(false)} title={user.phoneNumber ? 'Change mobile number' : 'Verify mobile number'}>
         <div className="space-y-3">
           <p className="text-xs text-ink-500">We will send an OTP to confirm the number is yours. A number already used to sign in to another account with orders cannot be added.</p>
-          <PhoneSignIn mode="link" returnTo="/account/profile" />
+          <PhoneSignIn mode="link" returnTo="/account" />
         </div>
       </Modal>
     </section>

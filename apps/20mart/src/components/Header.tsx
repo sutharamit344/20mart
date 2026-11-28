@@ -404,11 +404,14 @@ export const Header: React.FC<{ categories: HeaderCategory[] }> = ({ categories 
               </Link>
 
               {/* Account: desktop only (mobile uses the bottom navigation) */}
-              {user ? (
+              {user ? (() => {
+                const firstName = user.name?.trim().split(/\s+/)[0];
+                const greeting = firstName ? `Hi, ${firstName}` : 'Hi there';
+                return (
                 <Link
                   href="/account"
                   className="ml-1 hidden items-center gap-2 rounded-xl p-1 pr-1 transition-colors hover:bg-surface-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/50 md:flex xl:pr-2.5"
-                  title={user.name ?? 'My Account'}
+                  title={greeting}
                 >
                   {user.image ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -419,11 +422,12 @@ export const Header: React.FC<{ categories: HeaderCategory[] }> = ({ categories 
                     </span>
                   )}
                   <span className="hidden max-w-[9rem] flex-col text-left leading-tight xl:flex">
-                    <span className="truncate text-xs font-semibold text-ink-800">{user.name ?? 'My Account'}</span>
+                    <span className="truncate text-xs font-semibold text-ink-800">{greeting}</span>
                     <span className="text-2xs text-ink-500">My Account</span>
                   </span>
                 </Link>
-              ) : (
+                );
+              })() : (
                 <Link
                   href="/auth"
                   className="ml-1 hidden h-9 items-center rounded-lg bg-brand-green px-3.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-green-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/40 focus-visible:ring-offset-2 md:inline-flex"

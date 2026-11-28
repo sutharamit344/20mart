@@ -15,10 +15,10 @@ export async function GET(req: NextRequest) {
     let link: { userId: string } | undefined;
     if (req.nextUrl.searchParams.get('mode') === 'link') {
       const me = await getCustomerBySessionToken(req.cookies.get(customerSessionCookie().name)?.value);
-      if (!me) return NextResponse.redirect(new URL('/auth?returnTo=/account/profile', req.url));
+      if (!me) return NextResponse.redirect(new URL('/auth?returnTo=/account', req.url));
       link = { userId: me.id };
     }
-    const { url, stateCookieValue } = beginGoogleLogin(link ? '/account/profile' : req.nextUrl.searchParams.get('returnTo'), link);
+    const { url, stateCookieValue } = beginGoogleLogin(link ? '/account' : req.nextUrl.searchParams.get('returnTo'), link);
     const res = NextResponse.redirect(url);
     const c = oauthStateCookie();
     res.cookies.set(c.name, stateCookieValue, c.options);
