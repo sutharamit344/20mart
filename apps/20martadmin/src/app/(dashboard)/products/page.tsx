@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Package, Plus, Star, Upload } from 'lucide-react';
-import { brandOptions, categoryOptions, listPricePoints, listProducts, productListQuery } from '@20mart/server';
+import { brandOptions, categoryOptions, listPricePoints, listProducts, productInterestCounts, productListQuery } from '@20mart/server';
 import { requireAdminPage } from '@20mart/server/next';
 import { AccessDenied, formatINR, PageHeader, Pagination, Panel, StatusBadge, Table, TableEmpty, TBody, Td, Th, THead } from '../../../components/ui';
 import { FilterBar } from '../../../components/FilterBar';
@@ -14,6 +14,7 @@ export default async function ProductsPage(props: { searchParams: Promise<Record
   const parsed = productListQuery.safeParse(searchParams);
   const query = parsed.success ? parsed.data : productListQuery.parse({});
   const [data, cats, brands, pricePoints] = await Promise.all([listProducts(query), categoryOptions(), brandOptions(), listPricePoints()]);
+  const interest = await productInterestCounts(data.items.map((p) => p.id));
   const can = (p: string) => ctx.permissions.has(p);
 
   return (
@@ -52,20 +53,22 @@ export default async function ProductsPage(props: { searchParams: Promise<Record
         ]}
       />
       <Panel>
-        <Table minWidth={860}>
+        <Table minWidth={1000}>
           <THead>
             <Th>Product</Th>
             <Th>Category</Th>
             <Th>Brand</Th>
             <Th className="text-right">Price</Th>
             <Th className="text-right">Stock</Th>
+            <Th className="text-right">In carts</Th>
+            <Th className="text-right">Wishlists</Th>
             <Th>Status</Th>
             <Th className="text-right">Actions</Th>
           </THead>
           <TBody>
             {data.items.length === 0 && (
               <TableEmpty
-                colSpan={7}
+                colSpan={9}
                 title="No products match"
                 description={query.q || query.status || query.categoryId ? 'Try clearing filters.' : 'Create your first product to get started.'}
               />
@@ -106,6 +109,17 @@ export default async function ProductsPage(props: { searchParams: Promise<Record
                   <span className="mr-1.5 font-semibold text-ink-800">{p.stock.sellable}</span>
                   <StatusBadge status={p.stock.state} />
                 </Td>
+                <Td className="text-right whitespace-nowrap tabular-nums">
+                  {interest.get(p.id)?.cartCustomers ? (
+                    <>
+                      <span className="font-semibold text-ink-800">{interest.get(p.id)!.cartCustomers}</span>
+                      <span className="ml-1 text-2xs text-ink-400">({interest.get(p.id)!.cartUnits} u)</span>
+                    </>
+                  ) : (
+                    <span className="text-ink-400">0</span>
+                  )}
+                </Td>
+                <Td className="text-right tabular-nums">{interest.get(p.id)?.wishlists ? <span className="font-semibold text-ink-800">{interest.get(p.id)!.wishlists}</span> : <span className="text-ink-400">0</span>}</Td>
                 <Td>
                   <StatusBadge status={p.status} />
                 </Td>

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { AlertTriangle, Boxes, Lock, ShoppingCart, XCircle } from 'lucide-react';
-import { inventoryListQuery, inventoryStats, listInventory, warehouseOptions } from '@20mart/server';
+import { inventoryListQuery, inventoryStats, listInventory, productInterestCounts, warehouseOptions } from '@20mart/server';
 import { requireAdminPage } from '@20mart/server/next';
 import { AccessDenied, PageHeader, Pagination, Panel, StatCard } from '../../../components/ui';
 import { FilterBar } from '../../../components/FilterBar';
@@ -52,6 +52,7 @@ export default async function InventoryPage(props: { searchParams: Promise<Recor
       />
       <Panel>
         <InventoryTable
+          interest={Object.fromEntries(await productInterestCounts([...new Set(data.items.map((i) => i.product.id))]))}
           items={data.items.map((i) => ({ ...i, updatedAt: i.updatedAt.toISOString() }))}
           perms={{ adjust: ctx.permissions.has('inventory.adjust'), update: ctx.permissions.has('inventory.update') }}
         />

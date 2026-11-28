@@ -141,10 +141,18 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
 
 /* ---------------------------- Tables -------------------------------- */
 
+/** Keeps the first (name) column pinned while a wide table scrolls sideways. Full-width (colSpan) rows are left alone. */
+const STICKY_FIRST_COL = [
+  '[&_th:first-child]:sticky [&_th:first-child]:left-0 [&_th:first-child]:z-[1] [&_th:first-child]:bg-surface-page',
+  '[&_td:first-child:not([colspan])]:sticky [&_td:first-child:not([colspan])]:left-0 [&_td:first-child:not([colspan])]:z-[1] [&_td:first-child:not([colspan])]:bg-surface',
+  '[&_tr:hover>td:first-child]:bg-surface-page',
+  '[&_th:first-child]:shadow-[inset_-1px_0_0_rgb(0_0_0/0.06)] [&_td:first-child]:shadow-[inset_-1px_0_0_rgb(0_0_0/0.06)]',
+].join(' ');
+
 export function Table({ children, minWidth = 640 }: { children: React.ReactNode; minWidth?: number }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left text-xs text-ink-600" style={{ minWidth }}>
+      <table className={`w-full text-left text-xs text-ink-600 ${STICKY_FIRST_COL}`} style={{ minWidth }}>
         {children}
       </table>
     </div>

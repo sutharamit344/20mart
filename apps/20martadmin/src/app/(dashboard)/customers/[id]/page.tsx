@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { AppError, getCustomerAdmin, orderStatusLabel } from '@20mart/server';
+import { AppError, customerCartAndWishlist, getCustomerAdmin, orderStatusLabel } from '@20mart/server';
+import { resolveImageSrc } from '@20mart/ui';
+import { Package } from 'lucide-react';
 import { requireAdminPage } from '@20mart/server/next';
 import { AccessDenied, formatINR, PageHeader, Panel, StatCard, StatusBadge, Table, TableEmpty, TBody, Td, Th, THead } from '../../../../components/ui';
 import { CustomerStatus } from './CustomerStatus';
@@ -21,6 +23,35 @@ export default async function CustomerDetailPage(props: { params: Promise<{ id: 
     if (e instanceof AppError || (e as Error).name === 'ZodError') notFound();
     throw e;
   }
+  const held = await customerCartAndWishlist(c.id);
+  const canProducts = ctx.permissions.has('products.view');
+  const ProductCell = ({ p, sub }: { p: { id: string; name: string; sku: string; image: string | null }; sub?: string | null }) => (
+    <div className="flex items-center gap-2 min-w-0">
+      <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-line-subtle bg-surface">
+        {p.image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={resolveImageSrc(p.image)} alt="" className="h-full w-full object-contain" loading="lazy" />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center text-ink-400">
+            <Package className="w-4 h-4" />
+          </div>
+        )}
+      </div>
+      <div className="min-w-0 max-w-[14rem]">
+        {canProducts ? (
+          <Link href={`/products/${p.id}`} className="block truncate font-semibold text-ink hover:text-brand-orange-600">
+            {p.name}
+          </Link>
+        ) : (
+          <p className="truncate font-semibold text-ink">{p.name}</p>
+        )}
+        <p className="truncate font-mono text-2xs text-ink-400">
+          {p.sku}
+          {sub ? ` · ${sub}` : ''}
+        </p>
+      </div>
+    </div>
+  );
   return (
     <div className="space-y-3 sm:space-y-4">
       <PageHeader
@@ -107,6 +138,76 @@ export default async function CustomerDetailPage(props: { params: Promise<{ id: 
           </Table>
         </Panel>
       )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 sm:gap-4">
+        <Panel
+          title={
+            <>
+              Active cart · {held.cart.length} item{held.cart.length === 1 ? '' : 's'} ({held.cartUnits} units)
+              {held.lastCartActivity && (
+                <span className="ml-1.5 text-2xs font-normal text-ink-400">
+                  updated {day(held.lastCartActivity)}
+                  {held.cartCoupon ? ` · coupon ${held.cartCoupon}` : ''}
+                </span>
+              )}
+            </>
+          }
+        >
+          <Table minWidth={460}>
+            <THead>
+              <Th>Product</Th>
+              <Th className="text-right">Qty</Th>
+              <Th className="text-right">Price</Th>
+              <Th className="text-right">Total</Th>
+            </THead>
+            <TBody>
+              {held.cart.length === 0 && <TableEmpty colSpan={4} title="Cart is empty" />}
+              {held.cart.map((i) => (
+                <tr key={i.id}>
+                  <Td>
+                    <ProductCell p={i.product} sub={[i.variantName, `added ${day(i.createdAt)}`].filter(Boolean).join(' · ')} />
+                  </Td>
+                  <Td className="text-right tabular-nums">{i.quantity}</Td>
+                  <Td className="text-right whitespace-nowrap tabular-nums">
+                    {formatINR(i.pricePaise)}
+                    {i.addedPricePaise !== i.pricePaise && <p className="text-2xs text-ink-400">was {formatINR(i.addedPricePaise)}</p>}
+                  </Td>
+                  <Td className="text-right tabular-nums font-semibold">{formatINR(i.lineTotalPaise)}</Td>
+                </tr>
+              ))}
+              {held.cart.length > 0 && (
+                <tr>
+                  <Td className="font-bold text-ink-700">Cart value (before coupon)</Td>
+                  <Td className="text-right tabular-nums">{held.cartUnits}</Td>
+                  <Td>{null}</Td>
+                  <Td className="text-right tabular-nums font-bold">{formatINR(held.cartTotalPaise)}</Td>
+                </tr>
+              )}
+            </TBody>
+          </Table>
+        </Panel>
+        <Panel title={`Wishlist · ${held.wishlist.length} item${held.wishlist.length === 1 ? '' : 's'}`}>
+          <Table minWidth={420}>
+            <THead>
+              <Th>Product</Th>
+              <Th className="text-right">Price</Th>
+              <Th>Added</Th>
+            </THead>
+            <TBody>
+              {held.wishlist.length === 0 && <TableEmpty colSpan={3} title="Wishlist is empty" />}
+              {held.wishlist.map((w) => (
+                <tr key={w.id}>
+                  <Td>
+                    <ProductCell p={w.product} sub={w.product.status !== 'ACTIVE' ? w.product.status.toLowerCase() : null} />
+                  </Td>
+                  <Td className="text-right tabular-nums">{formatINR(w.product.pricePaise)}</Td>
+                  <Td className="whitespace-nowrap text-ink-500">{day(w.addedAt)}</Td>
+                </tr>
+              ))}
+            </TBody>
+          </Table>
+        </Panel>
+      </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 sm:gap-4">
         <Panel title="Coupons">

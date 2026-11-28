@@ -39,6 +39,7 @@ export * from './email/provider';
 export * from './lifecycle';
 export * from './campaigns';
 export * from './customers';
+export * from './cart-interest';
 export * from './analytics';
 export * from './observability';
 export * from './maintenance';

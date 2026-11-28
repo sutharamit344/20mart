@@ -27,26 +27,37 @@ export interface InventoryRow {
 
 type AdjustType = 'INITIAL_STOCK' | 'STOCK_IN' | 'STOCK_OUT' | 'ADJUSTMENT';
 
-export function InventoryTable({ items, perms }: { items: InventoryRow[]; perms: { adjust: boolean; update: boolean } }) {
+export function InventoryTable({
+  items,
+  perms,
+  interest = {},
+}: {
+  items: InventoryRow[];
+  perms: { adjust: boolean; update: boolean };
+  /** Product-level: customers with it in an active cart (and units), and wishlists. */
+  interest?: Record<string, { cartCustomers: number; cartUnits: number; wishlists: number }>;
+}) {
   const [adjusting, setAdjusting] = useState<InventoryRow | null>(null);
   const [history, setHistory] = useState<InventoryRow | null>(null);
 
   return (
     <>
-      <Table minWidth={900}>
+      <Table minWidth={1040}>
         <THead>
           <Th>Item</Th>
           <Th>Warehouse</Th>
           <Th className="text-right">On hand</Th>
           <Th className="text-right">Reserved</Th>
           <Th className="text-right">Sellable</Th>
+          <Th className="text-right">In carts</Th>
+          <Th className="text-right">Wishlists</Th>
           <Th className="text-right">Safety</Th>
           <Th className="text-right">Low at</Th>
           <Th>State</Th>
           <Th className="text-right">Actions</Th>
         </THead>
         <TBody>
-          {items.length === 0 && <TableEmpty colSpan={9} title="Nothing to show" description="No stock rows match these filters." />}
+          {items.length === 0 && <TableEmpty colSpan={11} title="Nothing to show" description="No stock rows match these filters." />}
           {items.map((i) => (
             <tr key={i.id} className="hover:bg-surface-muted/60">
               <Td>
@@ -80,6 +91,19 @@ export function InventoryTable({ items, perms }: { items: InventoryRow[]; perms:
               <Td className="text-right font-semibold text-ink">{i.availableQuantity}</Td>
               <Td className="text-right text-ink-500">{i.reservedQuantity}</Td>
               <Td className="text-right font-bold text-ink" >{i.sellable}</Td>
+              <Td className="text-right whitespace-nowrap tabular-nums">
+                {interest[i.product.id]?.cartCustomers ? (
+                  <>
+                    <span className="font-semibold text-ink-800">{interest[i.product.id].cartCustomers}</span>
+                    <span className="ml-1 text-2xs text-ink-400">({interest[i.product.id].cartUnits} u)</span>
+                  </>
+                ) : (
+                  <span className="text-ink-400">0</span>
+                )}
+              </Td>
+              <Td className="text-right tabular-nums">
+                {interest[i.product.id]?.wishlists ? <span className="font-semibold text-ink-800">{interest[i.product.id].wishlists}</span> : <span className="text-ink-400">0</span>}
+              </Td>
               <Td className="text-right">
                 <LevelCell row={i} field="safetyStock" canEdit={perms.update} />
               </Td>
