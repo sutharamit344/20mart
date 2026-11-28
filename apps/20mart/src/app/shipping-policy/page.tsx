@@ -51,7 +51,7 @@ export default function ShippingPolicyPage() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-line-subtle bg-surface p-5 sm:p-8 text-sm text-ink-600 space-y-6 leading-relaxed">
+      <div className="rounded-2xl border border-line-subtle bg-surface p-4 sm:p-8 text-sm text-ink-600 space-y-6 leading-relaxed break-words">
         <section className="space-y-2">
           <h2 className="text-sm sm:text-base font-bold text-ink">1. Delivery Zones & Coverage</h2>
           <p>

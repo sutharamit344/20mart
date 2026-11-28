@@ -104,14 +104,14 @@ export default function ContactPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-8 items-start">
         {/* Contact Form Container */}
-        <div className="md:col-span-7 rounded-2xl border border-line-subtle bg-surface p-4 sm:p-6 ">
-          <h2 className="text-sm sm:text-base font-bold text-ink mb-3 flex items-center justify-between">
+        <div className="section-card md:col-span-7 sm:p-6">
+          <h2 className="mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-sm font-bold text-ink sm:text-base">
             <span>Send Customer Support a Message</span>
             <span className="text-2xs font-semibold text-ink-400">* Required fields</span>
           </h2>
 
           {submittedTicket ? (
-            <div className="rounded-2xl bg-success-soft border border-success-line p-5 sm:p-6 text-center space-y-3.5 animate-in fade-in duration-200">
+            <div className="rounded-xl bg-success-soft p-4 sm:p-6 text-center space-y-3.5 animate-in fade-in duration-200">
               <div className="w-12 h-12 rounded-full bg-success text-white flex items-center justify-center mx-auto shadow-sm">
                 <Check className="w-6 h-6 stroke-[3]" />
               </div>
@@ -129,12 +129,12 @@ export default function ContactPage() {
                 </p>
               </div>
 
-              <div className="bg-surface/80 rounded-xl p-3 max-w-sm mx-auto border border-success-line/60 text-left text-xs space-y-1">
-                <div className="flex items-center justify-between text-ink-500 text-2xs">
-                  <span>Confirmation sent to:</span>
-                  <span className="font-bold text-ink">{submittedTicket.email}</span>
+              <div className="mx-auto max-w-sm space-y-1 divide-y divide-success-line/40 text-left text-xs">
+                <div className="flex items-center justify-between gap-2 pt-1 text-ink-500 text-2xs">
+                  <span className="shrink-0">Confirmation sent to:</span>
+                  <span className="min-w-0 truncate font-bold text-ink">{submittedTicket.email}</span>
                 </div>
-                <div className="flex items-center justify-between text-ink-500 text-2xs">
+                <div className="flex items-center justify-between gap-2 pt-1 text-ink-500 text-2xs">
                   <span>Target response time:</span>
                   <span className="font-bold text-success">Within 24 Hours</span>
                 </div>
@@ -162,7 +162,7 @@ export default function ContactPage() {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Amit Kumar"
-                    className="w-full rounded-xl border border-line p-2.5 text-xs focus:border-brand-orange focus:outline-none"
+                    className="w-full rounded-xl border border-line px-3 py-2.5 text-sm focus:border-brand-orange focus:outline-none"
                   />
                 </div>
 
@@ -174,7 +174,7 @@ export default function ContactPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="amit@example.com"
-                    className="w-full rounded-xl border border-line p-2.5 text-xs focus:border-brand-orange focus:outline-none"
+                    className="w-full rounded-xl border border-line px-3 py-2.5 text-sm focus:border-brand-orange focus:outline-none"
                   />
                 </div>
               </div>
@@ -189,7 +189,7 @@ export default function ContactPage() {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+91 98250 00000"
-                    className="w-full rounded-xl border border-line p-2.5 text-xs focus:border-brand-orange focus:outline-none"
+                    className="w-full rounded-xl border border-line px-3 py-2.5 text-sm focus:border-brand-orange focus:outline-none"
                   />
                 </div>
 
@@ -198,7 +198,7 @@ export default function ContactPage() {
                   <select
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
-                    className="w-full rounded-xl border border-line p-2.5 text-xs focus:border-brand-orange focus:outline-none bg-surface font-medium"
+                    className="w-full rounded-xl border border-line px-3 py-2.5 text-sm focus:border-brand-orange focus:outline-none bg-surface font-medium"
                   >
                     <option value="Order & Delivery Inquiry">Order & Delivery Inquiry</option>
                     <option value="Product Quality / Replacement Request">
@@ -221,7 +221,7 @@ export default function ContactPage() {
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="Please describe your question or order details..."
-                  className="w-full rounded-xl border border-line p-2.5 text-xs focus:border-brand-orange focus:outline-none"
+                  className="w-full rounded-xl border border-line px-3 py-2.5 text-sm focus:border-brand-orange focus:outline-none"
                 />
               </div>
 
@@ -247,7 +247,7 @@ export default function ContactPage() {
 
         {/* Right Info Cards: Verified Support Policies & Help Channels */}
         <div className="md:col-span-5 space-y-3.5">
-          <div className="rounded-2xl border border-line-subtle bg-surface p-4 sm:p-5 space-y-3.5">
+          <div className="section-card space-y-3.5">
             <h3 className="text-xs sm:text-sm font-bold text-ink border-b border-line-subtle pb-2">
               Customer Support & Guarantees
             </h3>
@@ -302,7 +302,7 @@ export default function ContactPage() {
           </div>
 
           {/* Service Areas Card */}
-          <div className="rounded-2xl border border-line-subtle bg-surface p-4 space-y-2">
+          <div className="section-card space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-bold text-ink">
               <Truck className="w-3.5 h-3.5 text-brand-green" />
               <span>Doorstep Delivery Areas</span>

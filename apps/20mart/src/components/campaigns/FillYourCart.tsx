@@ -76,13 +76,16 @@ export function FillYourCart({ slug, products, maxQty }: { slug: string; product
 
   if (authStatus === 'guest') {
     return (
-      <div className="rounded-2xl border border-line-subtle bg-surface p-5 text-center ">
-        <ShoppingBasket className="mx-auto h-7 w-7 text-brand-orange" />
-        <p className="mt-2 text-sm font-bold text-ink">Sign in to fill your cart</p>
-        <p className="mt-0.5 text-xs text-ink-500">Your list is saved to your account so you can come back to it.</p>
-        <Link href={`/auth?returnTo=/campaigns/${slug}`} className="mt-3 inline-flex h-9 items-center rounded-xl bg-brand-orange px-4 text-xs font-bold text-white hover:bg-brand-orange-600">
-          Sign in with Google
-        </Link>
+      <div className="space-y-3">
+        <div className="section-card text-center">
+          <ShoppingBasket className="mx-auto h-7 w-7 text-brand-orange" />
+          <p className="mt-2 text-sm font-bold text-ink">Sign in to fill your cart</p>
+          <p className="mt-0.5 text-xs text-ink-500">Your list is saved to your account so you can come back to it.</p>
+          <Link href={`/auth?returnTo=/campaigns/${slug}`} className="mt-3 inline-flex h-10 items-center rounded-xl bg-brand-orange px-5 text-sm font-bold text-white hover:bg-brand-orange-600">
+            Sign in
+          </Link>
+        </div>
+        {/* Product cards sit directly on the page background (not inside the sign-in card). */}
         <ProductList products={products} readOnly />
       </div>
     );
@@ -100,7 +103,7 @@ export function FillYourCart({ slug, products, maxQty }: { slug: string; product
       <div className="lg:col-span-8">
         <ProductList products={products} readOnly={!s.editable} qtyOf={qtyOf} favs={favs} busy={busy} maxQty={maxQty} onQty={setQty} onFav={toggleFav} />
       </div>
-      <aside className="lg:col-span-4 h-fit rounded-2xl border border-line-subtle bg-surface p-4 space-y-2 lg:sticky lg:top-20">
+      <aside className="section-card h-fit space-y-2 lg:col-span-4 lg:sticky lg:top-20">
         <h2 className="text-sm font-bold text-ink">Your campaign cart</h2>
         {s.joined ? (
           <p className="flex items-center gap-1.5 text-2xs font-semibold text-success">
@@ -158,7 +161,7 @@ function ProductList({
 }) {
   if (!products.length) return <p className="mt-4 text-center text-xs text-ink-500">Products for this campaign are coming soon.</p>;
   return (
-    <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">
+    <ul className="grid grid-cols-1 gap-2.5 text-left sm:grid-cols-2">
       {products.map((p) => {
         const q = qtyOf?.get(p.id) ?? 0;
         const fav = favs?.has(p.id) ?? false;

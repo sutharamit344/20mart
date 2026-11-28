@@ -102,7 +102,7 @@ export function OrderDetailView({ order, autoPay = false }: { order: CustomerOrd
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-col gap-3 rounded-2xl border border-line-subtle bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+      <div className="section-card flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <p className="text-2xs font-semibold uppercase tracking-wider text-ink-400">Order</p>
           <h2 className="truncate text-base font-bold text-ink sm:text-lg">#{order.orderNumber}</h2>
@@ -145,7 +145,7 @@ export function OrderDetailView({ order, autoPay = false }: { order: CustomerOrd
       )}
 
       {/* Timeline */}
-      <section className="rounded-2xl border border-line-subtle bg-surface p-3.5">
+      <section className="section-card">
         <h3 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-ink-500">Order status</h3>
         {terminal ? (
           <div className="flex items-start gap-2 rounded-xl bg-danger-soft p-3 text-xs text-danger">
@@ -164,7 +164,7 @@ export function OrderDetailView({ order, autoPay = false }: { order: CustomerOrd
           <button
             type="button"
             onClick={() => setShowTrackingModal(true)}
-            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-line-subtle bg-surface-page/60 p-3 text-left transition-colors hover:border-brand-green/40 hover:bg-brand-green/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/50"
+            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl bg-surface-muted p-3 text-left transition-colors hover:bg-brand-green/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/50"
           >
             <div className="flex items-start gap-2.5">
               <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-brand-green bg-brand-green text-white">
@@ -219,7 +219,7 @@ export function OrderDetailView({ order, autoPay = false }: { order: CustomerOrd
       </section>
 
       {/* Items */}
-      <section className="rounded-2xl border border-line-subtle bg-surface p-3.5 ">
+      <section className="section-card">
         <h3 className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-500">
           <Package className="h-3.5 w-3.5" /> Items
         </h3>
@@ -242,7 +242,7 @@ export function OrderDetailView({ order, autoPay = false }: { order: CustomerOrd
                   {it.quantity} × {formatPaise(it.unitPricePaise)}
                 </p>
               </div>
-              <span className="text-xs font-bold text-ink">{formatPaise(it.totalPricePaise)}</span>
+              <span className="shrink-0 text-xs font-bold tabular-nums text-ink">{formatPaise(it.totalPricePaise)}</span>
             </li>
           ))}
         </ul>
@@ -270,7 +270,7 @@ export function OrderDetailView({ order, autoPay = false }: { order: CustomerOrd
       </section>
 
       {/* Address */}
-      <section className="rounded-2xl border border-line-subtle bg-surface p-3.5 text-xs ">
+      <section className="section-card text-xs">
         <h3 className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-500">
           <MapPin className="h-3.5 w-3.5" /> Delivery address
         </h3>
@@ -284,7 +284,7 @@ export function OrderDetailView({ order, autoPay = false }: { order: CustomerOrd
       </section>
 
       {order.canCancel && (
-        <section className="rounded-2xl border border-line-subtle bg-surface p-3.5 ">
+        <section className="section-card">
           {cancelOpen ? (
             <div className="space-y-2">
               <label htmlFor="cancel-reason" className="block text-xs font-bold text-ink-700">

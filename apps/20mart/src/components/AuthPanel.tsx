@@ -56,7 +56,7 @@ export function AuthPanel() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-14 flex items-center justify-center">
-      <div className="w-full max-w-md rounded-2xl border border-line-subtle bg-surface p-5 sm:p-8 shadow-card space-y-5">
+      <div className="w-full max-w-md rounded-2xl border border-line-subtle bg-surface p-4 sm:p-8 shadow-card space-y-5">
         <div className="text-center space-y-2">
           <div className="flex justify-center mb-2">
             <Logo size="lg" showTagline={true} />
@@ -68,7 +68,7 @@ export function AuthPanel() {
         </div>
 
         {error && !otpStep && (
-          <div role="alert" className="flex items-start gap-2 rounded-xl border border-danger-line bg-danger-soft p-3 text-xs text-danger">
+          <div role="alert" className="flex items-start gap-2 rounded-xl bg-danger-soft p-3 text-xs text-danger">
             <AlertCircle className="w-4 h-4 shrink-0 mt-px" />
             <span>{error}</span>
           </div>

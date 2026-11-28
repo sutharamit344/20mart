@@ -114,7 +114,7 @@ export function ProfileCard() {
   const isPhoneVerified = Boolean(savedPhone && verifiedPhone && savedPhone === verifiedPhone);
 
   return (
-    <div className="rounded-2xl border border-line-subtle bg-surface p-4">
+    <div className="section-card">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-xs font-bold uppercase tracking-wider text-ink-500">Your details</h2>
         {!editing && (
@@ -201,7 +201,7 @@ export function ProfileCard() {
             <dd className="mt-0.5 flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
               {email ? (
                 <>
-                  <span className="truncate">{email}</span>
+                  <span className="min-w-0 truncate">{email}</span>
                   {user?.hasGoogle && (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">
                       <CheckCircle2 className="h-3 w-3" aria-hidden /> Google

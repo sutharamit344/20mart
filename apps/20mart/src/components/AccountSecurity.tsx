@@ -26,7 +26,8 @@ function GoogleMark() {
   );
 }
 
-const rowCls = 'flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-subtle bg-surface p-3.5';
+// Rows are separated by a divider inside the section card (no card-in-card).
+const rowCls = 'flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line-subtle pt-3';
 const btnCls = 'inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface px-4 text-sm font-bold text-ink-800 hover:bg-surface-muted disabled:opacity-60';
 
 /** "Sign-in methods" card: link Google to a mobile account, or verify a mobile number on a Google account. */
@@ -54,14 +55,14 @@ export function SignInMethods() {
   if (!user) return null;
 
   return (
-    <section className="space-y-3">
+    <section className="section-card space-y-3">
       <div>
-        <h2 className="text-sm font-bold text-ink">Sign-in methods</h2>
+        <h2 className="section-title">Sign-in methods</h2>
         <p className="text-2xs text-ink-500">Use either method to sign in to this same account. Each can belong to only one 20Mart account.</p>
       </div>
 
       {error && (
-        <p role="alert" className="flex items-start gap-2 rounded-xl border border-danger-line bg-danger-soft p-3 text-xs text-danger">
+        <p role="alert" className="flex items-start gap-2 rounded-xl bg-danger-soft p-3 text-xs text-danger">
           <AlertTriangle className="mt-px h-4 w-4 shrink-0" />
           {error}
         </p>
@@ -149,7 +150,7 @@ export function DeleteAccount() {
   };
 
   return (
-    <section className="rounded-xl border border-danger-line bg-danger-soft/40 p-4 space-y-2">
+    <section className="section-card space-y-2 border-danger-line bg-danger-soft/40">
       <h2 className="text-sm font-bold text-danger">Delete account</h2>
       <p className="text-xs text-ink-600">Permanently remove your profile, addresses, wishlist, cart and sign-in methods. This cannot be undone.</p>
       <button

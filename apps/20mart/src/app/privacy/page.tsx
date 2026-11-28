@@ -31,7 +31,7 @@ export default function PrivacyPolicyPage() {
         <p className="text-xs text-ink-400">Effective Date: November 2026 • 20Mart Retail India</p>
       </div>
 
-      <div className="rounded-2xl border border-line-subtle bg-surface p-5 sm:p-8 text-sm text-ink-600 space-y-6 leading-relaxed">
+      <div className="rounded-2xl border border-line-subtle bg-surface p-4 sm:p-8 text-sm text-ink-600 space-y-6 leading-relaxed break-words">
         <section className="space-y-2">
           <h2 className="text-sm sm:text-base font-bold text-ink flex items-center gap-2">
             <Lock className="w-4 h-4 text-brand-green" />

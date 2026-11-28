@@ -37,24 +37,24 @@ export default async function AccountDashboard() {
       <ProfileCard />
       <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {tiles.map((t) => (
-          <Link key={t.label} href={t.href} className="rounded-2xl border border-line-subtle bg-surface p-3 hover:border-brand-orange-200">
+          <Link key={t.label} href={t.href} className="min-w-0 rounded-2xl border border-line-subtle bg-surface p-3 hover:border-brand-orange-200">
             <t.icon className="h-4 w-4 text-brand-orange" />
             <p className="mt-1.5 text-lg font-bold text-ink">{t.value}</p>
             <p className="text-2xs text-ink-500">{t.label}</p>
           </Link>
         ))}
       </div>
-      <div className="mt-3 rounded-2xl border border-line-subtle bg-surface p-3.5 ">
+      <div className="section-card mt-3">
         <h2 className="text-xs font-bold uppercase tracking-wider text-ink-500">Latest order</h2>
         {latest ? (
           <Link href={`/account/orders/${latest.orderNumber}`} className="mt-2 flex items-center justify-between gap-2">
-            <div>
-              <p className="text-sm font-bold text-ink">#{latest.orderNumber}</p>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-ink">#{latest.orderNumber}</p>
               <p className="text-2xs text-ink-500">
                 {latest.createdAt.toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })} · {formatPaise(latest.totalPaise)}
               </p>
             </div>
-            <span className="rounded-full bg-brand-orange-50 px-2.5 py-1 text-2xs font-bold text-brand-orange-600">{orderStatusLabel(latest.status)}</span>
+            <span className="shrink-0 rounded-full bg-brand-orange-50 px-2.5 py-1 text-2xs font-bold text-brand-orange-600">{orderStatusLabel(latest.status)}</span>
           </Link>
         ) : (
           <p className="mt-2 text-xs text-ink-500">
@@ -65,7 +65,7 @@ export default async function AccountDashboard() {
           </p>
         )}
       </div>
-      <div className="mt-6 space-y-6 border-t border-line-subtle pt-5">
+      <div className="mt-3 space-y-3">
         <Suspense fallback={null}>
           <SignInMethods />
         </Suspense>

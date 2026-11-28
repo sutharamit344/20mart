@@ -55,3 +55,25 @@ h1, h2, h3, h4, h5, h6 {
   scrollbar-width: none;  /* Firefox */
 }
 
+
+/*
+ * Flat card system: page titles sit on the grey page background and each section is ONE card.
+ * Never put a bordered card inside another card — use dividers or a tinted block (.soft-block) instead.
+ */
+@layer components {
+  .section-card {
+    @apply rounded-2xl border border-line-subtle bg-surface p-3.5 sm:p-5;
+  }
+  .section-title {
+    @apply text-sm font-bold text-ink;
+  }
+  .soft-block {
+    @apply rounded-xl bg-surface-muted p-3;
+  }
+  .page-title {
+    @apply text-lg font-bold text-ink sm:text-xl;
+  }
+  .page-subtitle {
+    @apply mt-0.5 text-xs text-ink-500;
+  }
+}

@@ -32,7 +32,7 @@ export default function ReturnsPolicyPage() {
         <p className="text-xs text-ink-400">All sales are final to ensure unbeatable direct-to-consumer prices starting at ₹20</p>
       </div>
 
-      <div className="rounded-2xl border border-line-subtle bg-surface p-5 sm:p-8 text-sm text-ink-600 space-y-6 leading-relaxed">
+      <div className="rounded-2xl border border-line-subtle bg-surface p-4 sm:p-8 text-sm text-ink-600 space-y-6 leading-relaxed break-words">
         <section className="space-y-2">
           <h2 className="text-sm sm:text-base font-bold text-ink">1. All Sales Are Final (No Returns)</h2>
           <p>

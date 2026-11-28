@@ -45,7 +45,7 @@ function TermsContent() {
         </button>
       </div>
 
-      <div className="rounded-2xl border border-line-subtle bg-surface p-5 sm:p-8 text-sm text-ink-600 space-y-6 leading-relaxed">
+      <div className="rounded-2xl border border-line-subtle bg-surface p-4 sm:p-8 text-sm text-ink-600 space-y-6 leading-relaxed break-words">
         {activeTab === 'terms' ? (
           <>
             <h1 className="text-xl font-bold text-ink">20Mart Terms of Service</h1>

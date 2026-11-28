@@ -60,7 +60,7 @@ export default function AddressBookPage() {
       ) : (
         <div className="space-y-2.5">
           {items.length === 0 && (
-            <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center">
+            <div className="rounded-2xl border border-dashed border-line bg-surface p-6 text-center">
               <MapPin className="mx-auto mb-2 h-7 w-7 text-ink-400" />
               <p className="text-sm font-bold text-ink">No saved addresses</p>
             </div>

@@ -46,7 +46,7 @@ export function WishlistView({ compact = false }: { compact?: boolean }) {
 
   if (authStatus === 'guest') {
     return (
-      <div className="rounded-2xl border border-dashed border-line bg-surface p-10 text-center">
+      <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center">
         <Heart className="mx-auto mb-2 h-8 w-8 text-brand-orange" />
         <p className="text-sm font-bold text-ink">Sign in to see your wishlist</p>
         <p className="mt-1 text-xs text-ink-500">Saved items are kept on your account across devices.</p>
@@ -65,7 +65,7 @@ export function WishlistView({ compact = false }: { compact?: boolean }) {
   }
   if (!items.length) {
     return (
-      <div className="rounded-2xl border border-dashed border-line bg-surface p-10 text-center">
+      <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center">
         <Heart className="mx-auto mb-2 h-8 w-8 text-ink-400" />
         <p className="text-sm font-bold text-ink">Your wishlist is empty</p>
         <p className="mt-1 text-xs text-ink-500">Tap the heart on any product to save it for later.</p>

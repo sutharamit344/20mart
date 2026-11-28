@@ -24,7 +24,7 @@ export default async function MyOrdersPage(props: { searchParams: Promise<{ page
   return (
     <AccountLayout title="My Orders" subtitle="Your order history and status." activeKey="orders">
       {data.items.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-surface p-10 text-center">
+        <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center">
           <ShoppingBag className="mx-auto mb-2 h-8 w-8 text-ink-400" />
           <p className="text-sm font-bold text-ink">No orders yet</p>
           <Link href="/shop" className="mt-3 inline-flex h-9 items-center rounded-xl bg-brand-orange px-4 text-xs font-bold text-white">

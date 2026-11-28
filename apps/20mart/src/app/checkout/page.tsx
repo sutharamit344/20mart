@@ -163,7 +163,7 @@ export default function CheckoutPage() {
             ) : (
               <div className="space-y-2.5">
                 {selected && (
-                  <div className="flex items-start justify-between gap-3 rounded-xl border border-brand-orange/40 bg-brand-orange-50/40 p-3 text-xs">
+                  <div className="flex items-start justify-between gap-3 rounded-xl bg-brand-orange-50/60 p-3 text-xs">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-sm font-semibold text-ink">{selected.name}</span>
@@ -369,7 +369,7 @@ export default function CheckoutPage() {
         </div>
 
         {/* Summary */}
-        <aside className="space-y-3 rounded-2xl border border-line-subtle bg-surface p-4 lg:sticky lg:top-24 lg:col-span-4" aria-labelledby="price-title">
+        <aside className="section-card space-y-3 lg:sticky lg:top-24 lg:col-span-4" aria-labelledby="price-title">
           <h2 id="price-title" className="text-sm font-semibold text-ink">Price details</h2>
           <dl className="space-y-2 text-sm">
             <div className="flex justify-between">
@@ -396,7 +396,7 @@ export default function CheckoutPage() {
             <span className="text-lg font-bold tabular-nums text-ink">{formatPaise(summary.totalPaise)}</span>
           </div>
           {(summary.blockers.length > 0 || error) && (
-            <div role="alert" className="space-y-1 rounded-xl border border-warning-line bg-warning-soft p-3 text-xs text-warning">
+            <div role="alert" className="space-y-1 rounded-xl bg-warning-soft p-3 text-xs text-warning">
               {error && <p className="font-semibold">{error.message}</p>}
               {[...(error?.issues ?? []), ...summary.blockers.filter((b) => b !== error?.message)].map((b) => (
                 <p key={b} className="flex gap-1.5">
@@ -431,7 +431,7 @@ export default function CheckoutPage() {
 
 function Section({ step, title, icon, children }: { step: number; title: string; icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-line-subtle bg-surface p-4">
+    <section className="section-card">
       <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-green text-2xs font-semibold text-white" aria-hidden>{step}</span>
         <span className="text-ink-400" aria-hidden>{icon}</span>

@@ -68,7 +68,7 @@ export const AccountLayout: React.FC<AccountLayoutProps> = ({
     <div className="mx-auto max-w-7xl px-4 pb-10 pt-3 sm:px-6 sm:pt-4">
       {/* Mobile: compact identity + horizontally scrolling section tabs */}
       <div className="mb-3 md:hidden">
-        <div className="mb-2 flex items-center gap-2">
+        <div className="mb-2.5 flex items-center gap-2 rounded-2xl border border-line-subtle bg-surface p-1.5">
           <Link
             href="/account"
             aria-current={onAccountHome ? 'page' : undefined}
@@ -179,12 +179,13 @@ export const AccountLayout: React.FC<AccountLayoutProps> = ({
         </aside>
 
         {/* Content */}
-        <section className="min-w-0 space-y-4 rounded-2xl border border-line-subtle bg-surface p-4 sm:p-5 md:col-span-8 lg:col-span-9">
-          <div className="border-b border-line-subtle pb-3">
-            <h1 className="text-lg font-semibold text-ink sm:text-xl">{title}</h1>
-            {subtitle && <p className="mt-0.5 text-xs text-ink-500">{subtitle}</p>}
+        {/* Content: title on the page background, each section is its own card (no wrapper card). */}
+        <section className="min-w-0 space-y-3 sm:space-y-4 md:col-span-8 lg:col-span-9">
+          <div className="px-0.5">
+            <h1 className="page-title">{title}</h1>
+            {subtitle && <p className="page-subtitle">{subtitle}</p>}
           </div>
-          <div>{children}</div>
+          <div className="min-w-0">{children}</div>
         </section>
       </div>
     </div>

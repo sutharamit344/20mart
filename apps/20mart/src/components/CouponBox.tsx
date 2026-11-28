@@ -93,7 +93,7 @@ export function CouponBox({ onChange }: { onChange?: () => void }) {
   if (cart.coupon) {
     const c = cart.coupon;
     return (
-      <div className={`rounded-lg border p-2 text-2xs ${c.valid ? 'border-success-line bg-success-soft' : 'border-warning-line bg-warning-soft'}`}>
+      <div className={`rounded-lg p-2 text-2xs ${c.valid ? 'bg-success-soft' : 'bg-warning-soft'}`}>
         <div className="flex items-center justify-between gap-2">
           <p className="flex min-w-0 items-center gap-1.5 font-bold text-ink">
             {c.valid ? <Tag className="h-3.5 w-3.5 shrink-0 text-success" /> : <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" />}

@@ -146,7 +146,7 @@ export function PhoneSignIn({ returnTo, onStepChange, mode = 'signin' }: { retur
   return (
     <div ref={cardTop} className="space-y-4 scroll-mt-24">
       {error && (
-        <div role="alert" className="flex items-start gap-2 rounded-xl border border-danger-line bg-danger-soft p-3 text-xs text-danger">
+        <div role="alert" className="flex items-start gap-2 rounded-xl bg-danger-soft p-3 text-xs text-danger">
           <AlertCircle className="w-4 h-4 shrink-0 mt-px" />
           <span>{error}</span>
         </div>

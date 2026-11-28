@@ -42,7 +42,7 @@ export default function EmailPreferencesPage() {
 
   return (
     <AccountLayout title="Email preferences" subtitle="Choose which emails we send you." activeKey="settings">
-      <div className="rounded-2xl border border-line-subtle bg-surface p-4 sm:p-5 ">
+      <div className="section-card">
         <div className="flex items-center gap-2 border-b border-line-subtle pb-3">
           <Mail className="h-4 w-4 text-brand-orange" />
           <h2 className="text-sm font-bold text-ink">Email</h2>
@@ -61,7 +61,7 @@ export default function EmailPreferencesPage() {
                   <span className="block text-xs sm:text-sm font-bold text-ink-800">{r.title}</span>
                   <span className="block text-2xs text-ink-500">{r.text}</span>
                 </label>
-                <span className="flex items-center gap-2">
+                <span className="flex shrink-0 items-center gap-2">
                   {saving === r.key && <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-400" />}
                   <input
                     id={`pref-${r.key}`}
@@ -69,7 +69,7 @@ export default function EmailPreferencesPage() {
                     checked={prefs[r.key]}
                     disabled={saving !== null}
                     onChange={(e) => toggle(r.key, e.target.checked)}
-                    className="h-4 w-4 cursor-pointer rounded-sm text-brand-green focus:ring-brand-green"
+                    className="h-5 w-5 cursor-pointer rounded-sm text-brand-green focus:ring-brand-green"
                   />
                 </span>
               </li>
