@@ -8,3 +8,6 @@ allowBuilds:
   prisma: true
   esbuild: true
   sharp: true
+  # firebase (phone OTP sign-in) deps: their postinstall scripts are not needed
+  '@firebase/util': false
+  protobufjs: false
