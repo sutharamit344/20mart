@@ -3,8 +3,10 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Logo } from '@20mart/ui';
-import { Loader2, ShieldCheck, Sparkles, Truck, AlertCircle } from 'lucide-react';
+import { Loader2, AlertCircle } from 'lucide-react';
 import { useStore } from '../lib/store';
+import { phoneSignInEnabled } from '../lib/phoneAuth';
+import { PhoneSignIn, type PhoneStep } from './PhoneSignIn';
 
 const ERROR_MESSAGES: Record<string, string> = {
   cancelled: 'Google sign-in was cancelled. Please try again.',
@@ -35,10 +37,12 @@ export function AuthPanel() {
   const params = useSearchParams();
   const { authStatus } = useStore();
   const [redirecting, setRedirecting] = useState(false);
+  const [phoneStep, setPhoneStep] = useState<PhoneStep>('phone');
 
   const errorCode = params.get('error');
   const error = errorCode ? ERROR_MESSAGES[errorCode] ?? ERROR_MESSAGES.failed : null;
   const returnTo = params.get('returnTo') ?? '/account';
+  const otpStep = phoneSignInEnabled && phoneStep === 'otp';
 
   // Already signed in → go straight to the destination.
   useEffect(() => {
@@ -52,50 +56,47 @@ export function AuthPanel() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-14 flex items-center justify-center">
-      <div className="w-full max-w-md rounded-2xl border border-line-subtle bg-surface p-6 sm:p-8 shadow-card space-y-5">
+      <div className="w-full max-w-md rounded-2xl border border-line-subtle bg-surface p-5 sm:p-8 shadow-card space-y-5">
         <div className="text-center space-y-2">
           <div className="flex justify-center mb-2">
             <Logo size="lg" showTagline={true} />
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-ink">Welcome to 20Mart</h1>
-          <p className="text-xs text-ink-500">Sign in or create your account in one tap with Google.</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-ink">{otpStep ? 'Verify your mobile number' : 'Welcome to 20Mart'}</h1>
+          {!otpStep && (
+            <p className="text-xs text-ink-500">{phoneSignInEnabled ? 'Sign in or create your account.' : 'Sign in or create your account in one tap with Google.'}</p>
+          )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2 p-3 rounded-2xl bg-brand-orange-50/60 border border-brand-orange-100 text-2xs text-ink-700">
-          <div className="flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-brand-orange shrink-0" />
-            <span>Everyday essentials from ₹20</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Truck className="w-3.5 h-3.5 text-brand-green shrink-0" />
-            <span>Fast doorstep delivery</span>
-          </div>
-        </div>
-
-        {error && (
+        {error && !otpStep && (
           <div role="alert" className="flex items-start gap-2 rounded-xl border border-danger-line bg-danger-soft p-3 text-xs text-danger">
             <AlertCircle className="w-4 h-4 shrink-0 mt-px" />
             <span>{error}</span>
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={startGoogle}
-          disabled={redirecting || authStatus === 'authenticated'}
-          className="flex w-full h-12 items-center justify-center gap-3 rounded-xl border border-line-strong bg-surface px-4 text-sm font-bold text-ink-800 transition-all hover:bg-surface-muted hover:border-ink-400 active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-brand-orange/40 disabled:opacity-70 disabled:cursor-wait"
-        >
-          {redirecting ? <Loader2 className="h-5 w-5 animate-spin text-ink-500" /> : <GoogleMark />}
-          <span>{redirecting ? 'Redirecting to Google…' : 'Continue with Google'}</span>
-        </button>
+        {phoneSignInEnabled && <PhoneSignIn returnTo={returnTo} onStepChange={setPhoneStep} />}
 
-        <div className="flex items-start gap-2 rounded-xl bg-surface-page p-3 text-2xs text-ink-500">
-          <ShieldCheck className="w-4 h-4 shrink-0 text-brand-green" />
-          <p>
-            We only use your verified Google name, email and photo to create your account. We never see your Google
-            password.
-          </p>
-        </div>
+        {!otpStep && (
+          <>
+            {phoneSignInEnabled && (
+              <div className="flex items-center gap-3 text-2xs font-semibold uppercase tracking-wider text-ink-400" aria-hidden="true">
+                <span className="h-px flex-1 bg-line-subtle" />
+                or
+                <span className="h-px flex-1 bg-line-subtle" />
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={startGoogle}
+              disabled={redirecting || authStatus === 'authenticated'}
+              className="flex w-full h-12 items-center justify-center gap-3 rounded-xl border border-line-strong bg-surface px-4 text-sm font-bold text-ink-800 transition-all hover:bg-surface-muted hover:border-ink-400 active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-brand-orange/40 disabled:opacity-70 disabled:cursor-wait"
+            >
+              {redirecting ? <Loader2 className="h-5 w-5 animate-spin text-ink-500" /> : <GoogleMark />}
+              <span>{redirecting ? 'Redirecting to Google…' : 'Continue with Google'}</span>
+            </button>
+          </>
+        )}
 
         <p className="text-center text-2xs text-ink-400">
           By continuing you agree to our{' '}

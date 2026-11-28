@@ -22,6 +22,12 @@ const storageOrigin = (() => {
   }
 })();
 
+// Firebase Phone Auth (mobile OTP sign-in): reCAPTCHA script/iframe + Identity Toolkit API. Only when configured.
+const firebaseAuthDomain = process.env.NEXT_PUBLIC_FIREBASE_API_KEY ? process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || '' : '';
+const fbScript = firebaseAuthDomain ? ' https://www.google.com https://www.gstatic.com https://apis.google.com' : '';
+const fbConnect = firebaseAuthDomain ? ' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com' : '';
+const fbFrame = firebaseAuthDomain ? ` https://www.google.com https://recaptcha.google.com https://${firebaseAuthDomain}` : '';
+
 /**
  * Content-Security-Policy. Next 14 App Router streams the RSC payload in inline <script> tags, so
  * script-src needs 'unsafe-inline' (no nonces without dynamic rendering of every page); everything else
@@ -30,12 +36,12 @@ const storageOrigin = (() => {
  */
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://checkout.razorpay.com`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://checkout.razorpay.com${fbScript}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: https:${storageOrigin}`,
   "font-src 'self' data:",
-  `connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com${isDev ? ' ws:' : ''}`,
-  'frame-src https://api.razorpay.com https://checkout.razorpay.com',
+  `connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com${fbConnect}${isDev ? ' ws:' : ''}`,
+  `frame-src https://api.razorpay.com https://checkout.razorpay.com${fbFrame}`,
   "form-action 'self' https://api.razorpay.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",

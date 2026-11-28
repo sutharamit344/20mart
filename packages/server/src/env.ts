@@ -25,6 +25,8 @@ const schema = z.object({
   RAZORPAY_KEY_SECRET: z.string().optional().default(''),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional().default(''),
   CRON_SECRET: z.string().optional().default(''),
+  /** Firebase project id for mobile OTP sign-in (Firebase Phone Auth). Phone sign-in is off until set. */
+  FIREBASE_PROJECT_ID: z.string().optional().default(''),
   /** Resend (https://resend.com). Email stays off until the key and a verified sender are set. */
   RESEND_API_KEY: z.string().optional().default(''),
   EMAIL_FROM: z.string().optional().default(''),

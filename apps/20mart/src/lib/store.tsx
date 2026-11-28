@@ -14,6 +14,7 @@ export interface CustomerUser {
   name: string | null;
   email: string | null;
   image: string | null;
+  phoneNumber?: string | null;
 }
 
 export class StoreApiError extends Error {

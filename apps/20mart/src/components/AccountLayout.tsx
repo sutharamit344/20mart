@@ -76,7 +76,7 @@ export const AccountLayout: React.FC<AccountLayoutProps> = ({
           )}
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-ink">{user?.name || 'My Account'}</p>
-            <p className="truncate text-2xs text-ink-500">{user?.email || ' '}</p>
+            <p className="truncate text-2xs text-ink-500">{user?.email || user?.phoneNumber || ' '}</p>
           </div>
           <button
             type="button"
@@ -121,7 +121,7 @@ export const AccountLayout: React.FC<AccountLayoutProps> = ({
             )}
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-ink">{user?.name || 'My Account'}</p>
-              <p className="truncate text-2xs text-ink-500">{user?.email || ' '}</p>
+              <p className="truncate text-2xs text-ink-500">{user?.email || user?.phoneNumber || ' '}</p>
             </div>
           </div>
 

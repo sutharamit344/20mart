@@ -5,6 +5,7 @@ export * from './errors';
 export * from './cookies';
 export * from './auth/customer';
 export * from './auth/google';
+export * from './auth/phone';
 export * from './auth/admin';
 export * from './auth/password';
 export * from './audit';

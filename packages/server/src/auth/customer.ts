@@ -13,6 +13,8 @@ export interface CurrentCustomer {
   name: string | null;
   email: string | null;
   image: string | null;
+  /** Verified mobile number (E.164) for phone sign-in accounts. */
+  phoneNumber: string | null;
 }
 
 /** Create a new customer session. Returns the raw token (cookie value) — only its hash is stored. */
@@ -40,7 +42,7 @@ export async function getCustomerBySessionToken(token: string | undefined | null
       id: true,
       expiresAt: true,
       lastSeenAt: true,
-      user: { select: { id: true, name: true, email: true, image: true, status: true } },
+      user: { select: { id: true, name: true, email: true, image: true, phoneNumber: true, status: true } },
     },
   });
   if (!session) return null;
