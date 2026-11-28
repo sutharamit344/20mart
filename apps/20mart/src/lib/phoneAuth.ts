@@ -59,7 +59,8 @@ const MESSAGES: Record<string, string> = {
 
 const toError = (e: unknown): PhoneAuthError => {
   if (e instanceof PhoneAuthError) return e;
-  const code = (e as { code?: string })?.code ?? 'unknown';
+  // Errors without a Firebase code come from the reCAPTCHA widget itself (challenge closed, expired or timed out).
+  const code = (e as { code?: string })?.code ?? 'auth/captcha-check-failed';
   if (process.env.NODE_ENV !== 'production') console.warn('[phone-auth]', code, (e as Error)?.message); // Firebase error only, never OTP/number
   const message = MESSAGES[code] ?? 'Something went wrong. Please try again.';
   return new PhoneAuthError(process.env.NODE_ENV !== 'production' ? `${message} [dev: ${code}]` : message, code);
