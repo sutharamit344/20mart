@@ -76,7 +76,7 @@ export async function upsertPhoneCustomer(identity: VerifiedPhoneIdentity) {
         phoneVerifiedAt: new Date(),
         lastLoginAt: new Date(),
         // Pre-fill the contact number used at checkout/payment; the customer can change it later.
-        profile: { create: { phone: identity.phoneNumber } },
+        profile: { create: { phone: identity.phoneNumber.replace(/^\+91(?=[6-9]\d{9}$)/, '') } }, // profile/checkout use 10-digit Indian numbers
       },
       select: { id: true },
     });

@@ -68,7 +68,7 @@ describe('phone customer accounts', () => {
     expect(user.phoneNumber).toBe('+919876543210');
     expect(user.phoneVerifiedAt).toBeInstanceOf(Date);
     expect(user.email).toBeNull();
-    expect(user.profile?.phone).toBe('+919876543210');
+    expect(user.profile?.phone).toBe('9876543210');
 
     const { token: session } = await createCustomerSession(userId);
     expect(await getCustomerBySessionToken(session)).toMatchObject({ id: userId, phoneNumber: '+919876543210' });

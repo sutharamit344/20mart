@@ -25,7 +25,7 @@ export default function EditProfilePage() {
     storeApi<{ name: string | null; profile: { phone: string | null } | null }>('/api/account/profile')
       .then((p) => {
         setName(p.name ?? '');
-        setPhone(p.profile?.phone ?? '');
+        setPhone((p.profile?.phone ?? '').replace(/^\+?91(?=[6-9]\d{9}$)/, ''));
       })
       .catch(() => undefined);
   }, []);
@@ -58,6 +58,7 @@ export default function EditProfilePage() {
       <form onSubmit={handleSubmit} className="max-w-xl space-y-4">
         <Input
           label="Full Name"
+          className="h-11"
           value={name}
           onChange={(e) => setName(e.target.value)}
           required
@@ -66,7 +67,7 @@ export default function EditProfilePage() {
         <div>
           <label className="block text-xs font-bold text-ink-700 mb-1">Mobile Number</label>
           <div className="relative flex items-center">
-            <span className="absolute left-3 text-xs sm:text-sm font-semibold text-ink-500">+91</span>
+            <span className="absolute left-3.5 text-sm font-semibold text-ink-500">+91</span>
             <input
               type="tel"
               inputMode="numeric"
@@ -74,17 +75,21 @@ export default function EditProfilePage() {
               value={phone}
               onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
               placeholder="10-digit mobile number"
-              className="w-full h-9.5 rounded-xl border border-line bg-surface pl-11 pr-3 text-xs sm:text-sm text-ink font-semibold focus:border-brand-orange focus:outline-none"
+              className="w-full h-11 rounded-xl border border-line bg-surface pl-12 pr-3 text-sm text-ink font-semibold focus:border-brand-orange focus:outline-none"
             />
           </div>
           {errors.phone?.[0] && <p className="mt-1 text-2xs font-medium text-danger">{errors.phone[0]}</p>}
         </div>
 
         <div>
-          <Input label="Email Address" type="email" value={email} readOnly disabled />
-          <p className="mt-1 flex items-center gap-1 text-2xs text-success">
-            <CheckCircle2 className="w-3 h-3" /> Verified by Google — managed in your Google account
-          </p>
+          <Input label="Email Address" type="email" className="h-11" value={email} placeholder="Not added" readOnly disabled />
+          {email ? (
+            <p className="mt-1 flex items-center gap-1 text-2xs text-success">
+              <CheckCircle2 className="w-3 h-3" /> Verified by Google — managed in your Google account
+            </p>
+          ) : (
+            <p className="mt-1 text-2xs text-ink-500">You signed in with your mobile number, so no email is linked to this account.</p>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -93,7 +98,7 @@ export default function EditProfilePage() {
             <select
               value={city}
               onChange={(e) => setCity(e.target.value)}
-              className="w-full h-9.5 rounded-xl border border-line bg-surface px-3 text-xs text-ink-800 focus:outline-none focus:border-brand-orange"
+              className="w-full h-11 rounded-xl border border-line bg-surface px-3 text-sm text-ink-800 focus:outline-none focus:border-brand-orange"
             >
               <option value="Ahmedabad">Ahmedabad</option>
               <option value="Gandhinagar">Gandhinagar</option>
@@ -108,7 +113,7 @@ export default function EditProfilePage() {
             <select
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
-              className="w-full h-9.5 rounded-xl border border-line bg-surface px-3 text-xs text-ink-800 focus:outline-none focus:border-brand-orange"
+              className="w-full h-11 rounded-xl border border-line bg-surface px-3 text-sm text-ink-800 focus:outline-none focus:border-brand-orange"
             >
               <option value="English">English</option>
               <option value="Gujarati">ગુજરાતી (Gujarati)</option>
