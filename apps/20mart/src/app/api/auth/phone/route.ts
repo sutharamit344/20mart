@@ -3,6 +3,8 @@ import { z } from 'zod';
 import {
   verifyFirebasePhoneToken,
   upsertPhoneCustomer,
+  linkPhoneToCustomer,
+  getCustomerBySessionToken,
   createCustomerSession,
   customerSessionCookie,
   deleteCustomerSession,
@@ -19,7 +21,7 @@ import { assertBodySize, clientMeta, parseJson } from '@20mart/server/next';
 
 export const dynamic = 'force-dynamic';
 
-const Body = z.object({ idToken: z.string().min(20).max(4096), returnTo: z.string().max(300).optional() });
+const Body = z.object({ idToken: z.string().min(20).max(4096), returnTo: z.string().max(300).optional(), mode: z.enum(['signin', 'link']).optional() });
 
 /**
  * Exchange a Firebase phone-auth ID token (OTP already verified by Firebase in the browser) for a 20Mart session.
@@ -32,8 +34,16 @@ export async function POST(req: NextRequest) {
   }
   try {
     assertBodySize(req, 8 * 1024);
-    const { idToken, returnTo } = await parseJson(req, Body);
+    const { idToken, returnTo, mode } = await parseJson(req, Body);
     const identity = await verifyFirebasePhoneToken(idToken);
+
+    if (mode === 'link') {
+      // A signed-in customer verifies (or changes) the mobile number on their existing account. No new session.
+      const me = await getCustomerBySessionToken(req.cookies.get(customerSessionCookie().name)?.value);
+      if (!me) return NextResponse.json({ error: { code: 'UNAUTHORIZED', message: 'Please sign in to continue' } }, { status: 401 });
+      await linkPhoneToCustomer(me.id, identity);
+      return NextResponse.json({ ok: true, redirectTo: '/account/profile?linked=phone' }, { headers: { 'cache-control': 'no-store' } });
+    }
     const { userId, created } = await upsertPhoneCustomer(identity);
     if (created) await onCustomerSignup(userId, null); // welcome notification + auto-issued coupons
 

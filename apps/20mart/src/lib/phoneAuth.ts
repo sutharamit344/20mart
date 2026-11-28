@@ -92,7 +92,7 @@ export async function sendOtp(e164: string, recaptchaContainer: string): Promise
 }
 
 /** Confirm the OTP, exchange the Firebase token for a 20Mart session. Returns where to go next. */
-export async function verifyOtp(confirmation: ConfirmationResult, code: string, returnTo: string): Promise<string> {
+export async function verifyOtp(confirmation: ConfirmationResult, code: string, returnTo: string, mode: 'signin' | 'link' = 'signin'): Promise<string> {
   let idToken: string;
   try {
     const cred = await confirmation.confirm(code);
@@ -105,7 +105,7 @@ export async function verifyOtp(confirmation: ConfirmationResult, code: string, 
     res = await fetch('/api/auth/phone', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ idToken, returnTo }),
+      body: JSON.stringify({ idToken, returnTo, mode }),
       credentials: 'same-origin',
     });
   } catch {
@@ -120,7 +120,7 @@ export async function verifyOtp(confirmation: ConfirmationResult, code: string, 
   const body = (await res.json().catch(() => null)) as { redirectTo?: string; error?: { code?: string; message?: string } } | null;
   if (!res.ok) {
     const code = body?.error?.code ?? 'server';
-    const message = code === 'ACCOUNT_SUSPENDED' ? MESSAGES['auth/user-disabled'] : body?.error?.message ?? 'Something went wrong. Please try again.';
+    const message = code === 'ACCOUNT_SUSPENDED' ? MESSAGES['auth/user-disabled'] : body?.error?.message ?? 'Something went wrong. Please try again.'; // incl. PHONE_IN_USE
     throw new PhoneAuthError(message, code);
   }
   return body?.redirectTo ?? '/account';

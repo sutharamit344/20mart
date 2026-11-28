@@ -82,7 +82,7 @@ export async function getCustomerAdmin(id: string, opts: { includeAddresses: boo
   const u = await prisma.user.findUnique({
     where: { id },
     select: {
-      id: true, name: true, email: true, image: true, status: true, createdAt: true, lastLoginAt: true, emailVerified: true,
+      id: true, name: true, email: true, image: true, status: true, createdAt: true, lastLoginAt: true, emailVerified: true, phoneNumber: true, deletedAt: true,
       profile: { select: { phone: true, marketingOptIn: true, emailOrderUpdates: true } },
     },
   });
@@ -130,8 +130,9 @@ export const customerStatusInput = z.object({ status: z.enum(['ACTIVE', 'SUSPEND
 export async function setCustomerStatus(actor: AdminContext, id: string, raw: unknown) {
   z.string().uuid().parse(id);
   const { status, reason } = customerStatusInput.parse(raw);
-  const u = await prisma.user.findUnique({ where: { id }, select: { id: true, email: true, status: true } });
+  const u = await prisma.user.findUnique({ where: { id }, select: { id: true, email: true, status: true, deletedAt: true } });
   if (!u) throw notFound('Customer');
+  if (u.deletedAt) throw conflict('This customer deleted their account; it cannot be reactivated');
   if (u.status === status) throw conflict(`Customer is already ${status.toLowerCase()}`);
   const signedOut = await prisma.$transaction(async (tx) => {
     await tx.user.update({ where: { id }, data: { status } });

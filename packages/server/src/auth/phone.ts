@@ -2,6 +2,7 @@ import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { prisma } from '@20mart/database';
 import { env } from '../env';
 import { AppError } from '../errors';
+import { retireIfEmpty } from '../account';
 
 /**
  * Mobile number + OTP sign-in.
@@ -89,4 +90,29 @@ export async function upsertPhoneCustomer(identity: VerifiedPhoneIdentity) {
     }
     throw e;
   }
+}
+
+/**
+ * Link (or change) the verified mobile number of the signed-in customer, e.g. a Google account adding
+ * mobile sign-in. A number that signs in to another account is refused, unless that account is empty
+ * (no orders, no Google link) — then it is retired and the number moves here.
+ */
+export async function linkPhoneToCustomer(userId: string, identity: VerifiedPhoneIdentity) {
+  await prisma.$transaction(async (tx) => {
+    const me = await tx.user.findUnique({ where: { id: userId }, select: { status: true, profile: { select: { phone: true } } } });
+    if (!me || me.status !== 'ACTIVE') throw new AppError(403, 'ACCOUNT_SUSPENDED', 'This account is suspended');
+    const owner = await tx.user.findUnique({ where: { phoneNumber: identity.phoneNumber }, select: { id: true } });
+    if (owner && owner.id !== userId && !(await retireIfEmpty(tx, owner.id, 'google'))) {
+      throw new AppError(409, 'PHONE_IN_USE', 'This mobile number already signs in to another 20Mart account.');
+    }
+    const national = identity.phoneNumber.replace(/^\+91(?=[6-9]\d{9}$)/, '');
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        phoneNumber: identity.phoneNumber,
+        phoneVerifiedAt: new Date(),
+        profile: { upsert: { create: { phone: national }, update: me.profile?.phone ? {} : { phone: national } } },
+      },
+    });
+  });
 }

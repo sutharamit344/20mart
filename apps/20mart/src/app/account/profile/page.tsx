@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { AccountLayout } from '../../../components/AccountLayout';
 import { storeApi, StoreApiError, useStore } from '../../../lib/store';
 import { Button, Input } from '@20mart/ui';
-import { CheckCircle2, ShieldCheck } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
+import { DeleteAccount, SignInMethods } from '../../../components/AccountSecurity';
 
 export default function EditProfilePage() {
   const { user, showToast, refreshUser } = useStore();
@@ -88,7 +89,7 @@ export default function EditProfilePage() {
               <CheckCircle2 className="w-3 h-3" /> Verified by Google — managed in your Google account
             </p>
           ) : (
-            <p className="mt-1 text-2xs text-ink-500">You signed in with your mobile number, so no email is linked to this account.</p>
+            <p className="mt-1 text-2xs text-ink-500">No email yet. Link your Google account below to get order emails.</p>
           )}
         </div>
 
@@ -134,6 +135,13 @@ export default function EditProfilePage() {
           </Button>
         </div>
       </form>
+
+      <div className="mt-8 max-w-xl space-y-8 border-t border-line-subtle pt-6">
+        <Suspense fallback={null}>
+          <SignInMethods />
+        </Suspense>
+        <DeleteAccount />
+      </div>
     </AccountLayout>
   );
 }

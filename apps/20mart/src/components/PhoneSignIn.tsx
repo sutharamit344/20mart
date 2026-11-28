@@ -16,7 +16,7 @@ const RECAPTCHA_ID = 'phone-auth-recaptcha';
 export type PhoneStep = 'phone' | 'otp';
 
 /** Mobile number + OTP sign-in, rendered inside the existing auth card. Reports its step so the card can adapt. */
-export function PhoneSignIn({ returnTo, onStepChange }: { returnTo: string; onStepChange?: (step: PhoneStep) => void }) {
+export function PhoneSignIn({ returnTo, onStepChange, mode = 'signin' }: { returnTo: string; onStepChange?: (step: PhoneStep) => void; mode?: 'signin' | 'link' }) {
   const [step, setStep] = useState<PhoneStep>('phone');
   const [number, setNumber] = useState('');
   const [touched, setTouched] = useState(false);
@@ -74,7 +74,7 @@ export function PhoneSignIn({ returnTo, onStepChange }: { returnTo: string; onSt
       setVerifying(true);
       setError(null);
       try {
-        const to = await verifyOtp(confirmation.current, code, returnTo);
+        const to = await verifyOtp(confirmation.current, code, returnTo, mode);
         window.location.assign(to); // full load so the header, cart and account pick up the new session
         return; // keep the loading state while navigating
       } catch (e) {
@@ -91,7 +91,7 @@ export function PhoneSignIn({ returnTo, onStepChange }: { returnTo: string; onSt
       inFlight.current = false;
       setVerifying(false);
     },
-    [returnTo]
+    [returnTo, mode]
   );
 
   const fill = (start: number, raw: string) => {
@@ -196,7 +196,7 @@ export function PhoneSignIn({ returnTo, onStepChange }: { returnTo: string; onSt
             className="flex w-full h-12 items-center justify-center gap-2 rounded-xl bg-brand-green px-4 text-sm font-bold text-white transition-all hover:bg-brand-green-hover active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-brand-orange/40 disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {sending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Smartphone className="h-5 w-5" />}
-            <span>{sending ? 'Sending OTP…' : 'Send OTP'}</span>
+            <span>{sending ? 'Sending OTP…' : mode === 'link' ? 'Send OTP to verify' : 'Send OTP'}</span>
           </button>
         </form>
       ) : (

@@ -117,11 +117,13 @@ const badgeTones: Record<string, string> = {
   INACTIVE: 'bg-surface-muted text-ink-600 ring-ink-500/15',
   SUSPENDED: 'bg-danger-soft text-danger ring-danger/15',
   ARCHIVED: 'bg-surface-muted text-ink-500 ring-ink-500/15',
+  DELETED: 'bg-surface-muted text-ink-500 ring-ink-500/15',
   LOW: 'bg-warning-soft text-warning ring-warning/15',
   OUT: 'bg-danger-soft text-danger ring-danger/15',
   FEATURED: 'bg-brand-orange-50 text-brand-orange-600 ring-brand-orange/20',
 };
 const badgeLabels: Record<string, string> = {
+  DELETED: 'Deleted',
   IN_STOCK: 'In stock',
   LOW: 'Low stock',
   OUT: 'Out of stock',

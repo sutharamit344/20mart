@@ -6,6 +6,7 @@ export * from './cookies';
 export * from './auth/customer';
 export * from './auth/google';
 export * from './auth/phone';
+export * from './account';
 export * from './auth/admin';
 export * from './auth/password';
 export * from './audit';

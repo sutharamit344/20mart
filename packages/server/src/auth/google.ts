@@ -16,6 +16,7 @@ interface OAuthStatePayload {
   v: string; // PKCE verifier
   r: string; // return path
   t: number; // issued at
+  u?: string; // link mode: the signed-in customer adding Google to their account
 }
 
 /** Dependencies are injectable so the flow can be tested without calling Google. */
@@ -48,7 +49,7 @@ export function sanitizeReturnTo(value: string | null | undefined): string {
 }
 
 /** Build the Google authorization URL and the signed state cookie value. */
-export function beginGoogleLogin(returnTo?: string | null) {
+export function beginGoogleLogin(returnTo?: string | null, link?: { userId: string }) {
   const { GOOGLE_CLIENT_ID } = env();
   if (!GOOGLE_CLIENT_ID) throw new AppError(503, 'GOOGLE_NOT_CONFIGURED', 'Google sign-in is not configured');
   const payload: OAuthStatePayload = {
@@ -57,6 +58,7 @@ export function beginGoogleLogin(returnTo?: string | null) {
     v: randomToken(48),
     r: sanitizeReturnTo(returnTo),
     t: Date.now(),
+    ...(link ? { u: link.userId } : {}),
   };
   const url = new URL(GOOGLE_AUTH_URL);
   url.search = new URLSearchParams({
@@ -81,7 +83,7 @@ export function beginGoogleLogin(returnTo?: string | null) {
 export async function completeGoogleLogin(
   params: { code: string | null; state: string | null; error?: string | null; stateCookie: string | undefined },
   deps: GoogleDeps = defaultDeps()
-): Promise<{ identity: VerifiedGoogleIdentity; returnTo: string }> {
+): Promise<{ identity: VerifiedGoogleIdentity; returnTo: string; link?: { userId: string } }> {
   if (params.error) throw new AppError(400, 'OAUTH_DENIED', 'Google sign-in was cancelled');
   const saved = verifyPayload<OAuthStatePayload>(params.stateCookie);
   if (!saved || !params.state || saved.s !== params.state || Date.now() - saved.t > STATE_TTL_MS) {
@@ -134,5 +136,6 @@ export async function completeGoogleLogin(
       picture: typeof claims.picture === 'string' && claims.picture.startsWith('https://') ? claims.picture : undefined,
     },
     returnTo: saved.r,
+    ...(saved.u ? { link: { userId: saved.u } } : {}),
   };
 }

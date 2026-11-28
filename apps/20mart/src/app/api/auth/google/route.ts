@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { beginGoogleLogin, oauthStateCookie, rateLimit, toAppError } from '@20mart/server';
+import { beginGoogleLogin, customerSessionCookie, getCustomerBySessionToken, oauthStateCookie, rateLimit, toAppError } from '@20mart/server';
 import { clientMeta } from '@20mart/server/next';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +11,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(new URL('/auth?error=rate_limited', req.url));
   }
   try {
-    const { url, stateCookieValue } = beginGoogleLogin(req.nextUrl.searchParams.get('returnTo'));
+    // ?mode=link: a signed-in customer adds Google to their existing account (e.g. to get order emails).
+    let link: { userId: string } | undefined;
+    if (req.nextUrl.searchParams.get('mode') === 'link') {
+      const me = await getCustomerBySessionToken(req.cookies.get(customerSessionCookie().name)?.value);
+      if (!me) return NextResponse.redirect(new URL('/auth?returnTo=/account/profile', req.url));
+      link = { userId: me.id };
+    }
+    const { url, stateCookieValue } = beginGoogleLogin(link ? '/account/profile' : req.nextUrl.searchParams.get('returnTo'), link);
     const res = NextResponse.redirect(url);
     const c = oauthStateCookie();
     res.cookies.set(c.name, stateCookieValue, c.options);

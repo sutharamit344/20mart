@@ -24,12 +24,12 @@ export default async function CustomerDetailPage(props: { params: Promise<{ id: 
   return (
     <div className="space-y-3 sm:space-y-4">
       <PageHeader
-        title={c.name ?? c.email ?? 'Customer'}
-        description={`${c.email ?? ''} · joined ${day(c.createdAt)} · last sign-in ${day(c.lastLoginAt)}`}
+        title={c.deletedAt ? 'Deleted customer' : c.name ?? c.email ?? c.phoneNumber ?? 'Customer'}
+        description={`${c.deletedAt ? `deleted their account ${day(c.deletedAt)} · ` : ''}${c.email ?? c.phoneNumber ?? ''} · joined ${day(c.createdAt)} · last sign-in ${day(c.lastLoginAt)}`}
         actions={
           <>
-            <StatusBadge status={c.status} />
-            {ctx.permissions.has('customers.update') && <CustomerStatus id={c.id} status={c.status} />}
+            <StatusBadge status={c.deletedAt ? 'DELETED' : c.status} />
+            {ctx.permissions.has('customers.update') && !c.deletedAt && <CustomerStatus id={c.id} status={c.status} />}
           </>
         }
       />

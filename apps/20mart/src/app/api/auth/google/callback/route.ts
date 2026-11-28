@@ -10,6 +10,8 @@ import {
   rateLimit,
   toAppError,
   upsertGoogleCustomer,
+  linkGoogleToCustomer,
+  getCustomerBySessionToken,
   onCustomerSignup,
   captureException,
   logger,
@@ -41,12 +43,32 @@ export async function GET(req: NextRequest) {
 
   try {
     const sp = req.nextUrl.searchParams;
-    const { identity, returnTo } = await completeGoogleLogin({
+    const { identity, returnTo, link } = await completeGoogleLogin({
       code: sp.get('code'),
       state: sp.get('state'),
       error: sp.get('error'),
       stateCookie: req.cookies.get(stateCookie.name)?.value,
     });
+    if (link) {
+      // Link mode: only the same signed-in customer who started the flow can finish it. No new session.
+      const me = await getCustomerBySessionToken(req.cookies.get(sessionCookie.name)?.value);
+      if (!me || me.id !== link.userId) return fail('expired');
+      try {
+        await linkGoogleToCustomer(me.id, identity);
+      } catch (err) {
+        const e = toAppError(err);
+        if (e.status >= 500) throw err;
+        logger.warn('auth.google_link_rejected', { category: 'auth', code: e.code, status: e.status });
+        const res = NextResponse.redirect(new URL(`/account/profile?link_error=${encodeURIComponent(e.code)}`, req.url));
+        res.cookies.delete(stateCookie.name);
+        return res;
+      }
+      const res = NextResponse.redirect(new URL('/account/profile?linked=google', req.url));
+      res.cookies.delete(stateCookie.name);
+      res.headers.set('cache-control', 'no-store');
+      return res;
+    }
+
     const { userId, created } = await upsertGoogleCustomer(identity);
     if (created) await onCustomerSignup(userId, identity.name ?? null); // welcome notification + auto-issued coupons
 

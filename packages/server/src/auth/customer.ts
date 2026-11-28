@@ -2,6 +2,7 @@ import { prisma } from '@20mart/database';
 import { randomToken, sha256 } from '../crypto';
 import { CUSTOMER_SESSION_TTL_MS, SESSION_TOUCH_INTERVAL_MS } from '../cookies';
 import { AppError } from '../errors';
+import { retireIfEmpty } from '../account';
 
 export interface SessionMeta {
   ipAddress?: string | null;
@@ -15,6 +16,8 @@ export interface CurrentCustomer {
   image: string | null;
   /** Verified mobile number (E.164) for phone sign-in accounts. */
   phoneNumber: string | null;
+  /** Whether a Google account is linked (the Google id itself is never exposed). */
+  hasGoogle: boolean;
 }
 
 /** Create a new customer session. Returns the raw token (cookie value) — only its hash is stored. */
@@ -42,7 +45,7 @@ export async function getCustomerBySessionToken(token: string | undefined | null
       id: true,
       expiresAt: true,
       lastSeenAt: true,
-      user: { select: { id: true, name: true, email: true, image: true, phoneNumber: true, status: true } },
+      user: { select: { id: true, name: true, email: true, image: true, phoneNumber: true, googleSubjectId: true, status: true } },
     },
   });
   if (!session) return null;
@@ -59,8 +62,8 @@ export async function getCustomerBySessionToken(token: string | undefined | null
       })
       .catch(() => undefined);
   }
-  const { status: _status, ...user } = session.user;
-  return user;
+  const { status: _status, googleSubjectId, ...user } = session.user;
+  return { ...user, hasGoogle: !!googleSubjectId };
 }
 
 export async function deleteCustomerSession(token: string | undefined | null) {
@@ -128,4 +131,38 @@ export async function upsertGoogleCustomer(identity: VerifiedGoogleIdentity) {
     select: { id: true },
   });
   return { userId: user.id, created: true };
+}
+
+/**
+ * Link a verified Google identity to the signed-in customer (e.g. a mobile sign-in account adding an email).
+ * Only identities the customer just proved are linked; an identity used by another account is refused,
+ * unless that account is empty (no orders, no mobile number) — then it is retired and the identity moves.
+ */
+export async function linkGoogleToCustomer(userId: string, identity: VerifiedGoogleIdentity) {
+  const email = identity.email.toLowerCase();
+  await prisma.$transaction(async (tx) => {
+    const me = await tx.user.findUnique({ where: { id: userId }, select: { googleSubjectId: true, status: true, name: true, image: true } });
+    if (!me || me.status !== 'ACTIVE') throw new AppError(403, 'ACCOUNT_SUSPENDED', 'This account is suspended');
+    if (me.googleSubjectId && me.googleSubjectId !== identity.sub) {
+      throw new AppError(409, 'GOOGLE_ALREADY_LINKED', 'A different Google account is already linked to your 20Mart account.');
+    }
+    const owner = await tx.user.findUnique({ where: { googleSubjectId: identity.sub }, select: { id: true } });
+    if (owner && owner.id !== userId && !(await retireIfEmpty(tx, owner.id, 'phone'))) {
+      throw new AppError(409, 'GOOGLE_IN_USE', 'This Google account already signs in to another 20Mart account.');
+    }
+    const emailOwner = await tx.user.findFirst({ where: { email, id: { not: userId }, deletedAt: null }, select: { id: true } });
+    if (emailOwner && !(await retireIfEmpty(tx, emailOwner.id, 'phone'))) {
+      throw new AppError(409, 'EMAIL_IN_USE', 'This email already belongs to another 20Mart account.');
+    }
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        googleSubjectId: identity.sub,
+        email,
+        emailVerified: new Date(),
+        ...(me.name ? {} : { name: identity.name?.slice(0, 120) || undefined }),
+        ...(me.image ? {} : { image: identity.picture?.slice(0, 500) || undefined }),
+      },
+    });
+  });
 }
