@@ -26,6 +26,7 @@ import {
   Factory,
   ClipboardList,
   ListChecks,
+  Gift,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
@@ -121,6 +122,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         { label: 'Coupons', href: '/coupons', icon: TicketPercent, permission: 'coupons.view' },
         { label: 'Campaigns', href: '/campaigns', icon: Megaphone, permission: 'campaigns.view' },
         { label: 'Pre-launch', href: '/prelaunch', icon: ListChecks, permission: 'prelaunch.view' },
+        { label: 'Launch rewards', href: '/prelaunch/rewards', icon: Gift, permission: 'prelaunch.view' },
         { label: 'Email log', href: '/notifications', icon: Mail, permission: 'notifications.view' },
       ],
     },

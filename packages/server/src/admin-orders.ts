@@ -8,6 +8,7 @@ import { AppError, badRequest, conflict, forbidden, notFound } from './errors';
 import { notifyOrderStatus } from './notifications';
 import { addHistory, cancelInput, cancelOrderCore, commitOrderStock, expireStaleReservations, orderStatusLabel, releaseOrderStock, restockOrder } from './orders';
 import { reverseRedemption } from './coupon-engine';
+import { markRewardRedeemed } from './prelaunch-reward-rules';
 import { getPaymentProvider, PaymentProviderError } from './payments';
 
 const TX_OPTS = { timeout: 20_000, maxWait: 20_000 } as const;
@@ -146,6 +147,7 @@ export async function transitionOrder(actor: AdminContext, orderId: string, raw:
       // Cash collected on delivery is the payment event for COD orders.
       await tx.payment.updateMany({ where: { orderId: o.id, provider: 'COD', status: 'PENDING' }, data: { status: 'PAID', capturedAt: new Date() } });
       await tx.order.update({ where: { id: o.id }, data: { paymentStatus: 'PAID' } });
+      await markRewardRedeemed(tx, o.id); // launch-reward coupon: redeemed once paid
     }
     await addHistory(tx, o.id, o.status, toStatus, { label: actor.admin.name, adminId: actor.admin.id }, reason);
     await audit(tx, actor, { action: 'Updated order status', category: 'ORDER', entityType: 'Order', entityId: o.id, details: `${o.orderNumber}: ${o.status} → ${toStatus}${reason ? ` (${reason})` : ''}` });

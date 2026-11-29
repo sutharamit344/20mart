@@ -810,12 +810,14 @@ model Coupon {
   createdAt          DateTime     @default(now())
   updatedAt          DateTime     @updatedAt
 
-  products    CouponProduct[]
-  categories  CouponCategory[]
-  grants      CouponGrant[]
-  redemptions CouponRedemption[]
-  campaigns   Campaign[]
-  orders      Order[]
+  products        CouponProduct[]
+  categories      CouponCategory[]
+  grants          CouponGrant[]
+  redemptions     CouponRedemption[]
+  campaigns       Campaign[]
+  orders          Order[]
+  /// Set when this is a personal pre-launch launch-reward coupon.
+  prelaunchReward PrelaunchReward?
 
   @@index([isActive, startsAt])
 }
@@ -1315,21 +1317,72 @@ model PrelaunchRegistrationItem {
 
 /// Reserved launch reward. One per mobile number (unique phoneNumber). No coupon until Phase 2.
 model PrelaunchReward {
-  id             String                @id @default(uuid())
-  registrationId String                @unique
-  registration   PrelaunchRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
-  phoneNumber    String?               @unique
-  amountPaise    Int                   @default(5000)
-  status         PrelaunchRewardStatus @default(RESERVED)
+  id             String                 @id @default(uuid())
+  registrationId String                 @unique
+  registration   PrelaunchRegistration  @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  phoneNumber    String?                @unique
+  amountPaise    Int                    @default(5000)
+  status         PrelaunchRewardStatus  @default(RESERVED)
   termsVersion   String
-  reservedAt     DateTime              @default(now())
+  reservedAt     DateTime               @default(now())
   activatedAt    DateTime?
   activatedById  String?
-  couponId       String?
-  createdAt      DateTime              @default(now())
-  updatedAt      DateTime              @updatedAt
+  /// Personal coupon generated on activation (one per reward).
+  couponId       String?                @unique
+  coupon         Coupon?                @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  /// Coupon expiry (copied from the coupon at activation).
+  expiresAt      DateTime?
+  /// Order currently holding (or that redeemed) the coupon.
+  orderId        String?
+  redeemedAt     DateTime?
+  cancelledAt    DateTime?
+  cancelledById  String?
+  cancelReason   String?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  events         PrelaunchRewardEvent[]
 
   @@index([status])
+  @@index([orderId])
+  @@index([expiresAt])
+}
+
+/// Audit trail of every reward status change (admin, customer or system).
+model PrelaunchRewardEvent {
+  id         String                 @id @default(uuid())
+  rewardId   String
+  reward     PrelaunchReward        @relation(fields: [rewardId], references: [id], onDelete: Cascade)
+  fromStatus PrelaunchRewardStatus?
+  toStatus   PrelaunchRewardStatus
+  /// ADMIN | SYSTEM | CUSTOMER
+  actorType  String
+  adminId    String?
+  orderId    String?
+  note       String?
+  createdAt  DateTime               @default(now())
+
+  @@index([rewardId, createdAt])
+}
+
+/// Launch-reward rules (singleton, id = "default"). The single source of these business rules.
+model PrelaunchRewardSettings {
+  id                               String   @id @default("default")
+  /// Discount for newly activated coupons (paise).
+  discountPaise                    Int      @default(5000)
+  /// Minimum cart value for the coupon (paise).
+  minOrderPaise                    Int      @default(9900)
+  /// Days a coupon stays valid after activation.
+  validityDays                     Int      @default(30)
+  /// Approved PIN codes. Empty = every currently serviceable PIN code.
+  eligiblePincodes                 String[] @default([])
+  /// Only activate rewards whose registration PIN code is eligible.
+  requireEligibleAreaForActivation Boolean  @default(true)
+  /// Coupon only valid on the customer's first order.
+  firstOrderOnly                   Boolean  @default(true)
+  /// Largest batch one bulk activation may create.
+  maxBulkActivation                Int      @default(500)
+  updatedById                      String?
+  updatedAt                        DateTime @updatedAt
 }
 
 /// Immutable history: one row per submission (a database trigger refuses UPDATE). Holds no personal data.

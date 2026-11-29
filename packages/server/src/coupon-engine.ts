@@ -13,6 +13,7 @@
 import { prisma, Prisma, type Coupon } from '@20mart/database';
 import { formatPaise, type AppliedCoupon, type CartLine } from '@20mart/shared';
 import { AppError } from './errors';
+import { checkLaunchRewardCoupon, linkRewardToOrder, releaseRewardForOrder } from './prelaunch-reward-rules';
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -78,14 +79,20 @@ export async function evaluateCoupon(
   userId: string,
   lines: CartLine[],
   db: Db = prisma,
-  now = new Date()
+  now = new Date(),
+  /** Delivery PIN code when known (order time); undefined = not checked (cart preview). */
+  ctx: { pincode?: string | null } = {}
 ): Promise<CouponEvaluation> {
   if (!coupon) return fail(null, 'NOT_FOUND', 'This coupon code is not valid');
   if (!coupon.isActive) return fail(coupon, 'INACTIVE', 'This coupon is not active');
   if (coupon.startsAt > now) return fail(coupon, 'NOT_STARTED', 'This coupon is not active yet');
   if (coupon.endsAt && coupon.endsAt <= now) return fail(coupon, 'EXPIRED', 'This coupon has expired');
   if (coupon.usageLimit != null && coupon.usedCount >= coupon.usageLimit) return fail(coupon, 'EXHAUSTED', 'This coupon has reached its usage limit');
-  if (coupon.requiresGrant) {
+  // Personal pre-launch launch-reward coupon: owner / first order / area / pre-launch checks replace the grant.
+  const launch = await checkLaunchRewardCoupon(coupon.id, userId, ctx, db);
+  if (!launch.ok) return fail(launch.reason === 'NOT_FOUND' ? null : coupon, launch.reason, launch.message);
+  const isLaunchReward = await isLaunchRewardCoupon(coupon.id, db);
+  if (coupon.requiresGrant && !isLaunchReward) {
     const grant = await db.couponGrant.findUnique({ where: { couponId_userId: { couponId: coupon.id, userId } }, select: { id: true } });
     if (!grant) return fail(coupon, 'NOT_ISSUED', 'This coupon is not available on your account');
   }
@@ -128,11 +135,11 @@ export async function evaluateCartCoupon(code: string | null, userId: string | n
  * Throws 409 COUPON_INVALID when it no longer applies — the customer must see that
  * rather than silently paying more than they were shown.
  */
-export async function lockAndEvaluateCoupon(tx: Prisma.TransactionClient, code: string, userId: string, lines: CartLine[]) {
+export async function lockAndEvaluateCoupon(tx: Prisma.TransactionClient, code: string, userId: string, lines: CartLine[], ctx: { pincode?: string | null } = {}) {
   const c = normaliseCode(code);
   const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Coupon" WHERE "code" = ${c} FOR UPDATE`;
   const coupon = locked.length ? await tx.coupon.findUnique({ where: { id: locked[0].id }, include: rulesInclude }) : null;
-  const ev = await evaluateCoupon(coupon, userId, lines, tx);
+  const ev = await evaluateCoupon(coupon, userId, lines, tx, new Date(), ctx);
   if (!ev.ok) throw new AppError(409, 'COUPON_INVALID', `Coupon ${c}: ${ev.message}. Remove it to continue.`, { reason: ev.reason });
   return ev;
 }
@@ -144,6 +151,7 @@ export async function recordRedemption(tx: Prisma.TransactionClient, couponId: s
      WHERE "id" = ${couponId} AND ("usageLimit" IS NULL OR "usedCount" < "usageLimit")`;
   if (n !== 1) throw new AppError(409, 'COUPON_INVALID', 'This coupon has just reached its usage limit. Remove it to continue.', { reason: 'EXHAUSTED' });
   await tx.couponRedemption.create({ data: { couponId, userId, orderId, discountPaise } });
+  await linkRewardToOrder(tx, couponId, orderId);
 }
 
 /**
@@ -156,5 +164,10 @@ export async function reverseRedemption(tx: Prisma.TransactionClient, orderId: s
   const n = await tx.couponRedemption.updateMany({ where: { id: r.id, status: 'APPLIED' }, data: { status: 'REVERSED', reversedAt: new Date() } });
   if (!n.count) return false;
   await tx.$executeRaw`UPDATE "Coupon" SET "usedCount" = GREATEST("usedCount" - 1, 0), "updatedAt" = (now() AT TIME ZONE 'UTC') WHERE "id" = ${r.couponId}`;
+  await releaseRewardForOrder(tx, r.couponId, orderId);
   return true;
+}
+
+async function isLaunchRewardCoupon(couponId: string, db: Db) {
+  return !!(await db.prelaunchReward.findUnique({ where: { couponId }, select: { id: true } }));
 }

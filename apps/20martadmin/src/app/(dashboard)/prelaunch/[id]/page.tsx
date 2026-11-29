@@ -88,6 +88,8 @@ export default async function PrelaunchDetailPage(props: { params: Promise<{ id:
         <Panel title="Reward & attribution" bodyClassName="p-3 sm:p-4">
           <dl className="divide-y divide-line text-xs">
             <Row label="Launch reward">{r.reward ? `${formatINR(r.reward.amountPaise)} · ${r.reward.status.toLowerCase()}` : '—'}</Row>
+            <Row label="Coupon">{r.reward?.coupon ? <span className="font-mono">{r.reward.coupon.code}</span> : '—'}</Row>
+            <Row label="Coupon expires">{when(r.reward?.expiresAt)}</Row>
             <Row label="Reserved">{when(r.reward?.reservedAt)}</Row>
             <Row label="Terms">{r.reward?.termsVersion ?? '—'}</Row>
             <Row label="Source">{r.source}</Row>
@@ -126,6 +128,19 @@ export default async function PrelaunchDetailPage(props: { params: Promise<{ id:
           </TBody>
         </Table>
       </Panel>
+      {r.reward && r.reward.events.length > 0 && (
+        <Panel title="Reward history" bodyClassName="p-3 sm:p-4">
+          <ol className="space-y-1 text-xs text-ink-600">
+            {r.reward.events.map((e) => (
+              <li key={e.id}>
+                {when(e.createdAt)} · {e.fromStatus ? `${e.fromStatus.toLowerCase()} → ` : ''}
+                <b className="text-ink-800">{e.toStatus.toLowerCase()}</b> · {e.actorType.toLowerCase()}
+                {e.note ? ` · ${e.note}` : ''}
+              </li>
+            ))}
+          </ol>
+        </Panel>
+      )}
       <Panel title={`Submission history · ${r.submissions.length}`} bodyClassName="p-3 sm:p-4">
         <ol className="space-y-3 text-xs">
           {r.submissions.map((sub) => {

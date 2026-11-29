@@ -268,7 +268,7 @@ export const prelaunchManageInput = z.object({
 const ownRegistrationSelect = {
   id: true, fullName: true, phoneNumber: true, pincode: true, locality: true, itemCount: true, totalQuantity: true,
   cartValuePaise: true, submitCount: true, lastSubmittedAt: true, marketingConsent: true,
-  reward: { select: { amountPaise: true, status: true } },
+  reward: { select: { amountPaise: true, status: true, expiresAt: true, coupon: { select: { code: true, minOrderValuePaise: true } } } },
 } satisfies Prisma.PrelaunchRegistrationSelect;
 
 /**
@@ -303,8 +303,18 @@ export async function managePrelaunch(customer: Pick<CurrentCustomer, 'id' | 'ph
     return { registered: false as const, erased: true };
   }
   const fresh = await prisma.prelaunchRegistration.findUniqueOrThrow({ where: { id: reg.id }, select: ownRegistrationSelect });
-  const { id: _id, phoneNumber, ...rest } = fresh;
-  return { registered: true as const, ...rest, phone: maskPhone(phoneNumber) };
+  const { id: _id, phoneNumber, reward, ...rest } = fresh;
+  return {
+    registered: true as const,
+    ...rest,
+    phone: maskPhone(phoneNumber),
+    reward: reward && {
+      amountPaise: reward.amountPaise,
+      status: reward.status,
+      // The personal code is shown only to its verified owner, and only while usable.
+      coupon: reward.status === 'ACTIVATED' && reward.coupon ? { code: reward.coupon.code, minOrderPaise: reward.coupon.minOrderValuePaise, expiresAt: reward.expiresAt } : null,
+    },
+  };
 }
 
 /* ─────────────────────────────── Admin ─────────────────────────────── */
@@ -393,7 +403,7 @@ export async function getPrelaunchAdmin(id: string) {
     where: { id },
     include: {
       items: { orderBy: { createdAt: 'asc' } },
-      reward: true,
+      reward: { include: { coupon: { select: { code: true } }, events: { orderBy: { createdAt: 'desc' }, take: 50 } } },
       submissions: { orderBy: { sequence: 'desc' } },
       campaign: { select: { name: true, slug: true } },
       user: { select: { id: true, name: true } },

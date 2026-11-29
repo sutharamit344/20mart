@@ -19,7 +19,7 @@ interface Registration {
   submitCount: number;
   lastSubmittedAt: string;
   marketingConsent: boolean;
-  reward: { amountPaise: number; status: string } | null;
+  reward: { amountPaise: number; status: string; coupon: { code: string; minOrderPaise: number; expiresAt: string | null } | null } | null;
 }
 type Status = Registration | { registered: false; erased?: boolean };
 type Action = 'status' | 'withdraw_consent' | 'give_consent' | 'erase';
@@ -103,7 +103,23 @@ export function PrelaunchManage({ embedded = false }: { embedded?: boolean }) {
               {status.itemCount} item{status.itemCount === 1 ? '' : 's'} · {formatPaise(status.cartValuePaise)}
             </dd>
             <dt className="text-ink-500">Launch coupon</dt>
-            <dd>{status.reward && (status.reward.status === 'RESERVED' || status.reward.status === 'ACTIVATED') ? `₹${status.reward.amountPaise / 100} reserved` : 'Not available'}</dd>
+            <dd>
+              {!status.reward
+                ? 'Not available'
+                : status.reward.status === 'RESERVED'
+                  ? `₹${status.reward.amountPaise / 100} reserved`
+                  : status.reward.status === 'ACTIVATED' && status.reward.coupon
+                    ? (
+                        <span>
+                          <span className="font-mono font-bold text-ink">{status.reward.coupon.code}</span> · ₹{status.reward.amountPaise / 100} off your first order
+                          {status.reward.coupon.minOrderPaise ? ` above ${formatPaise(status.reward.coupon.minOrderPaise)}` : ''}
+                          {status.reward.coupon.expiresAt ? `, valid until ${new Date(status.reward.coupon.expiresAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })}` : ''}
+                        </span>
+                      )
+                    : status.reward.status === 'REDEEMED'
+                      ? 'Used on your first order'
+                      : 'Not available'}
+            </dd>
           </dl>
           <label className="flex items-start gap-2 text-xs text-ink-700">
             <input

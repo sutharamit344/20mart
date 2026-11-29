@@ -169,6 +169,7 @@ export async function listCoupons(raw: unknown) {
             : {};
   const where: Prisma.CouponWhereInput = {
     ...statusWhere,
+    prelaunchReward: null, // personal launch-reward coupons are managed under Pre-launch rewards
     ...(q.q ? { AND: [{ OR: [{ code: { contains: q.q.toUpperCase() } }, { title: { contains: q.q, mode: 'insensitive' } }] }] } : {}),
   };
   const [rows, total] = await Promise.all([
@@ -267,8 +268,16 @@ export async function createCoupon(actor: AdminContext, raw: unknown) {
 /** Fields that would change what existing customers were promised are locked once a coupon has been redeemed. */
 const LOCKED_AFTER_USE = ['code', 'discountType', 'discountValue', 'maxDiscountPaise'] as const;
 
+/** Launch-reward coupons are personal and managed only by the Pre-launch rewards workflow. */
+async function assertNotLaunchCoupon(id: string) {
+  if (await prisma.prelaunchReward.findUnique({ where: { couponId: id }, select: { id: true } })) {
+    throw new AppError(409, 'LAUNCH_REWARD_COUPON', 'This is a personal launch-reward coupon. Manage it from Pre-launch rewards.');
+  }
+}
+
 export async function updateCoupon(actor: AdminContext, id: string, raw: unknown) {
   z.string().uuid().parse(id);
+  await assertNotLaunchCoupon(id);
   const v = couponInput.parse(raw) as z.infer<typeof couponBase>;
   const existing = await prisma.coupon.findUnique({ where: { id } });
   if (!existing) throw notFound('Coupon');
@@ -298,6 +307,7 @@ export async function updateCoupon(actor: AdminContext, id: string, raw: unknown
 
 export async function setCouponActive(actor: AdminContext, id: string, isActive: boolean) {
   z.string().uuid().parse(id);
+  await assertNotLaunchCoupon(id);
   const c = await prisma.coupon.findUnique({ where: { id }, select: { code: true } });
   if (!c) throw notFound('Coupon');
   await prisma.$transaction([
@@ -310,6 +320,7 @@ export async function setCouponActive(actor: AdminContext, id: string, isActive:
 /** Only never-redeemed coupons can be deleted (redemption history is permanent). */
 export async function deleteCoupon(actor: AdminContext, id: string) {
   z.string().uuid().parse(id);
+  await assertNotLaunchCoupon(id);
   const c = await prisma.coupon.findUnique({ where: { id }, select: { code: true, _count: { select: { redemptions: true } } } });
   if (!c) throw notFound('Coupon');
   if (c._count.redemptions) throw conflict('This coupon has redemption history. Deactivate it instead of deleting.');
@@ -326,6 +337,7 @@ export const issueCouponInput = z.object({ emails: z.array(z.string().trim().toL
 export async function issueCouponToCustomers(actor: AdminContext, id: string, raw: unknown) {
   z.string().uuid().parse(id);
   const { emails } = issueCouponInput.parse(raw);
+  await assertNotLaunchCoupon(id);
   const c = await prisma.coupon.findUnique({ where: { id }, select: { id: true, code: true, title: true, endsAt: true, minOrderValuePaise: true } });
   if (!c) throw notFound('Coupon');
   const users = await prisma.user.findMany({ where: { email: { in: emails }, status: 'ACTIVE' }, select: { id: true, email: true } });

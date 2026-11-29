@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { evaluateCart, findCartId, type CartLine } from './cart';
 import { getOwnAddress } from './addresses';
 import { lockAndEvaluateCoupon, recordRedemption, reverseRedemption } from './coupon-engine';
+import { markRewardRedeemed } from './prelaunch-reward-rules';
 import { notifyOrderCancelled, notifyOrderPlaced, notifyPaymentConfirmed } from './notifications';
 import { quoteDelivery } from './delivery';
 import { countBy } from './counts';
@@ -328,7 +329,7 @@ async function placeOrderOnce(userId: string, input: z.infer<typeof placeOrderIn
         await assertLinesCurrent(tx, lines);
         // 0b) Coupon: lock the coupon row and re-validate everything (dates, limits, grant, eligibility).
         //     Lock order is always coupon → inventory, so concurrent checkouts cannot deadlock.
-        const coupon = cartCoupon ? await lockAndEvaluateCoupon(tx, cartCoupon, userId, lines) : null;
+        const coupon = cartCoupon ? await lockAndEvaluateCoupon(tx, cartCoupon, userId, lines, { pincode: address.pincode }) : null;
         const discount = coupon?.discountPaise ?? 0;
         const total = subtotal + deliveryCharge - discount;
         // 1) Reserve stock line by line in a fixed order (prevents deadlocks). Any shortfall aborts everything.
@@ -566,6 +567,7 @@ export async function markPaymentCaptured(providerOrderId: string, providerPayme
     });
     if (confirmed.count === 1) {
       await commitOrderStock(tx, payment.orderId, payment.order.orderNumber);
+      await markRewardRedeemed(tx, payment.orderId); // launch-reward coupon: redeemed once paid
       await addHistory(tx, payment.orderId, 'PENDING', 'CONFIRMED', { label: 'payment' }, 'Online payment received');
       return { applied: true, status: 'confirmed' as const };
     }

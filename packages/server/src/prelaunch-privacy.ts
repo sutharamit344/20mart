@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { prisma, type Prisma } from '@20mart/database';
 import { env } from './env';
+import { cancelRewardForErasure } from './prelaunch-reward-rules';
 
 type Tx = Prisma.TransactionClient;
 
@@ -44,8 +45,9 @@ export async function anonymiseRegistration(tx: Tx, id: string, reason: Prelaunc
       anonymisedReason: reason,
     },
   });
+  // Cancel a reserved/activated reward (its personal coupon is switched off) before dropping the number.
+  await cancelRewardForErasure(tx, id);
   await tx.prelaunchReward.updateMany({ where: { registrationId: id }, data: { phoneNumber: null } });
-  await tx.prelaunchReward.updateMany({ where: { registrationId: id, status: { in: ['RESERVED', 'ACTIVATED'] } }, data: { status: 'CANCELLED' } });
   return true;
 }
 
