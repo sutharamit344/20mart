@@ -1,5 +1,6 @@
 import { prisma, Prisma } from '@20mart/database';
 import { stockStateOf, type StockState } from '@20mart/shared';
+import { prelaunchActive } from './settings';
 
 /**
  * Location-based fulfilment: which warehouses may serve a PIN code, how much each can sell,
@@ -194,6 +195,8 @@ export interface LocationAvailability {
 /** Per-product availability for a delivery PIN code (product pages, cards, cart hints). */
 export async function availabilityForPincode(pincode: string, productIds: string[]): Promise<LocationAvailability> {
   const ids = [...new Set(productIds)].filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 60);
+  // Pre-launch: no location-specific stock; cards fall back to the catalog's own state.
+  if (await prelaunchActive()) return { pincode, covered: false, products: {} };
   const candidates = (await warehouseCandidates(pincode)).filter((c) => !c.atCapacity);
   const products: LocationAvailability['products'] = {};
   if (!ids.length) return { pincode, covered: candidates.length > 0, products };

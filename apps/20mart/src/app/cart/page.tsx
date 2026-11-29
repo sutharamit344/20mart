@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Breadcrumb, resolveImageSrc } from '@20mart/ui';
 import { formatPaise, type CartLine } from '@20mart/shared';
-import { AlertTriangle, ArrowLeft, ArrowRight, Loader2, MapPin, Minus, Plus, ShieldCheck, ShoppingBag, Trash2, Truck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, ClipboardList, Loader2, MapPin, Minus, Plus, ShieldCheck, ShoppingBag, Trash2, Truck } from 'lucide-react';
 import { storeApi, useStore } from '../../lib/store';
 import { useLocation } from '../../lib/location';
 import { ServiceabilityNote } from '../../components/LocationPicker';
@@ -18,6 +18,7 @@ interface StoreInfo {
   freeDeliveryThresholdPaise: number;
   minOrderPaise: number;
   paymentMethods: string[];
+  prelaunchMode?: boolean;
 }
 
 const panel = 'rounded-2xl border border-line-subtle bg-surface';
@@ -106,9 +107,13 @@ export default function CartPage() {
 
   const freeAt = info?.freeDeliveryThresholdPaise ?? 0;
   const toFree = Math.max(0, freeAt - cart.subtotalPaise);
-  const belowMin = info ? cart.subtotalPaise < info.minOrderPaise : false;
+  // Pre-launch: the cart is a shopping list (no delivery, minimum order or coupons yet).
+  const prelaunch = !!info?.prelaunchMode;
+  const belowMin = info && !prelaunch ? cart.subtotalPaise < info.minOrderPaise : false;
   const progress = freeAt ? Math.min(100, Math.round((cart.subtotalPaise / freeAt) * 100)) : 100;
   const canCheckout = !cart.hasIssues && !belowMin && cart.subtotalPaise > 0;
+  const guest = authStatus !== 'authenticated';
+  const discount = prelaunch ? 0 : cart.discountPaise;
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-32 pt-3 sm:px-6 sm:pt-4 md:pb-10">
@@ -147,8 +152,17 @@ export default function CartPage() {
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12 lg:gap-6">
         <div className="space-y-3 lg:col-span-8">
-          <CartLocation />
-          {freeAt > 0 && (
+          {prelaunch ? (
+            <div className={`${panel} flex items-start gap-2 p-3 text-sm text-ink-700`}>
+              <ClipboardList className="mt-0.5 h-4 w-4 shrink-0 text-brand-green" aria-hidden />
+              <span>
+                <b className="font-semibold text-ink">20Mart is launching soon in your area.</b> We are not taking orders yet. Save this cart as your shopping list and get a ₹50 first-order launch coupon when we start delivering.
+              </span>
+            </div>
+          ) : (
+            <CartLocation />
+          )}
+          {freeAt > 0 && !prelaunch && (
             <div className={`${panel} p-3`}>
               <div className="flex items-center gap-2 text-sm text-ink-700">
                 <Truck className="h-4 w-4 shrink-0 text-brand-green" aria-hidden />
@@ -214,39 +228,42 @@ export default function CartPage() {
 
         <aside className={`${panel} space-y-3 p-4 lg:sticky lg:top-24 lg:col-span-4`} aria-labelledby="summary-title">
           <h2 id="summary-title" className="text-sm font-semibold text-ink">
-            Order summary
+            {prelaunch ? 'Shopping list summary' : 'Order summary'}
           </h2>
           <dl className="space-y-2 text-sm">
             <div className="flex justify-between">
               <dt className="text-ink-500">Subtotal</dt>
               <dd className="font-medium tabular-nums text-ink">{formatPaise(cart.subtotalPaise)}</dd>
             </div>
-            {cart.discountPaise > 0 && (
+            {discount > 0 && (
               <div className="flex justify-between">
                 <dt className="text-ink-500">Coupon {cart.coupon?.code}</dt>
-                <dd className="font-medium tabular-nums text-success">−{formatPaise(cart.discountPaise)}</dd>
+                <dd className="font-medium tabular-nums text-success">−{formatPaise(discount)}</dd>
               </div>
             )}
-            <div className="flex justify-between">
-              <dt className="text-ink-500">Delivery</dt>
-              <dd className="text-ink-700">{info && toFree === 0 ? <span className="font-medium text-success">Free</span> : 'Calculated at checkout'}</dd>
-            </div>
+            {!prelaunch && (
+              <div className="flex justify-between">
+                <dt className="text-ink-500">Delivery</dt>
+                <dd className="text-ink-700">{info && toFree === 0 ? <span className="font-medium text-success">Free</span> : 'Calculated at checkout'}</dd>
+              </div>
+            )}
           </dl>
-          <CouponBox />
+          {!prelaunch && <CouponBox />}
           {belowMin && info && (
             <p role="alert" className="rounded-lg bg-warning-soft px-3 py-2 text-xs font-medium text-warning">
               Minimum order value is {formatPaise(info.minOrderPaise)}.
             </p>
           )}
           <div className="flex items-baseline justify-between border-t border-line-subtle pt-3">
-            <span className="text-sm font-semibold text-ink">Estimated total</span>
-            <span className="text-lg font-bold tabular-nums text-ink">{formatPaise(cart.subtotalPaise - cart.discountPaise)}</span>
+            <span className="text-sm font-semibold text-ink">{prelaunch ? 'List value' : 'Estimated total'}</span>
+            <span className="text-lg font-bold tabular-nums text-ink">{formatPaise(cart.subtotalPaise - discount)}</span>
           </div>
           <div className="hidden md:block">
-            <CheckoutButton enabled={canCheckout} guest={authStatus !== 'authenticated'} />
+            <CheckoutButton enabled={canCheckout} guest={guest} prelaunch={prelaunch} />
           </div>
           <p className="flex items-start gap-1.5 text-2xs text-ink-500">
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-brand-green" aria-hidden /> Final prices and delivery charges are confirmed at checkout.
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-brand-green" aria-hidden />{' '}
+            {prelaunch ? 'No payment is collected and no order is placed.' : 'Final prices and delivery charges are confirmed at checkout.'}
           </p>
         </aside>
       </div>
@@ -255,11 +272,11 @@ export default function CartPage() {
       <div data-mobile-action-bar className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface/95 px-4 py-2 backdrop-blur supports-[backdrop-filter]:bg-surface/90 md:hidden">
         <div className="mx-auto flex max-w-md items-center justify-between gap-3">
           <div className="leading-tight">
-            <p className="text-2xs text-ink-500">{cart.discountPaise > 0 ? 'After coupon' : 'Subtotal'}</p>
-            <p className="text-base font-bold tabular-nums text-ink">{formatPaise(cart.subtotalPaise - cart.discountPaise)}</p>
+            <p className="text-2xs text-ink-500">{discount > 0 ? 'After coupon' : 'Subtotal'}</p>
+            <p className="text-base font-bold tabular-nums text-ink">{formatPaise(cart.subtotalPaise - discount)}</p>
           </div>
           <div className="max-w-[220px] flex-1">
-            <CheckoutButton enabled={canCheckout} guest={authStatus !== 'authenticated'} />
+            <CheckoutButton enabled={canCheckout} guest={guest} prelaunch={prelaunch} />
           </div>
         </div>
       </div>
@@ -267,13 +284,13 @@ export default function CartPage() {
   );
 }
 
-function CheckoutButton({ enabled, guest }: { enabled: boolean; guest: boolean }) {
-  const href = guest ? '/auth?returnTo=/checkout' : '/checkout';
+function CheckoutButton({ enabled, guest, prelaunch = false }: { enabled: boolean; guest: boolean; prelaunch?: boolean }) {
+  const href = prelaunch ? '/prelaunch' : guest ? '/auth?returnTo=/checkout' : '/checkout';
   const cls = 'flex h-11 w-full items-center justify-center gap-1.5 rounded-xl text-sm font-semibold transition-colors';
   if (!enabled) {
     return (
       <span className={`${cls} cursor-not-allowed bg-surface-muted text-ink-400`} aria-disabled="true">
-        Checkout
+        {prelaunch ? 'Save my shopping list' : 'Checkout'}
       </span>
     );
   }
@@ -282,7 +299,7 @@ function CheckoutButton({ enabled, guest }: { enabled: boolean; guest: boolean }
       href={href}
       className={`${cls} bg-brand-orange text-white shadow-sm hover:bg-brand-orange-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 focus-visible:ring-offset-2`}
     >
-      {guest ? 'Sign in to checkout' : 'Proceed to checkout'} <ArrowRight className="h-4 w-4" />
+      {prelaunch ? 'Save my shopping list' : guest ? 'Sign in to checkout' : 'Proceed to checkout'} <ArrowRight className="h-4 w-4" />
     </Link>
   );
 }

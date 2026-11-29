@@ -66,10 +66,11 @@ type LineRow = Prisma.CartItemGetPayload<{ select: typeof lineSelect }>;
  * warehouse that would fulfil the order (or the best active warehouse when no location is set).
  * `atLocation` switches the wording to the customer's delivery location.
  */
-export function evaluateLine(row: LineRow, maxPerLine: number, inv: StockRow | null, atLocation = false): CartLine {
+export function evaluateLine(row: LineRow, maxPerLine: number, inv: StockRow | null, atLocation = false, ignoreStock = false): CartLine {
   const p = row.product;
   const v = row.variant;
-  const sellable = inv?.sellable ?? 0;
+  // Pre-launch (ignoreStock): no stock is held, so only the per-line limit applies.
+  const sellable = ignoreStock ? maxPerLine : (inv?.sellable ?? 0);
   const unit = v ? v.sellingPricePaise : p.sellingPricePaise;
   const mrp = v ? v.mrpPaise : p.mrpPaise;
   const visible =
@@ -142,6 +143,10 @@ export async function evaluateCart(cartId: string, loc: CartLocation = {}, db: D
   const rows = await db.cartItem.findMany({ where: { cartId }, orderBy: { createdAt: 'asc' }, select: lineSelect });
   const pincode = validPin(loc);
   const wanted = rows.map((r) => ({ productId: r.product.id, variantId: r.variant?.id ?? null, quantity: r.quantity }));
+  if (settings.prelaunchMode) {
+    const lines = rows.map((r) => evaluateLine(r, settings.maxQtyPerLine, null, false, true));
+    return { lines, pincode, covered: false, warehouse: null };
+  }
   if (pincode && rows.length) {
     const sel = await selectWarehouseFor(pincode, wanted, db);
     if (sel.candidates.length) {
@@ -215,7 +220,7 @@ export async function getCart(owner: CartOwner | null, loc: CartLocation = {}): 
 
 /* ─────────────────────────────── Mutations ─────────────────────────────── */
 
-async function loadPurchasable(productId: string, variantId: string | null, loc: CartLocation = {}) {
+async function loadPurchasable(productId: string, variantId: string | null, loc: CartLocation = {}, ignoreStock = false) {
   const product = await prisma.product.findUnique({
     where: { id: productId },
     select: {
@@ -241,6 +246,8 @@ async function loadPurchasable(productId: string, variantId: string | null, loc:
   } else if (variantId) {
     throw notFound('Product option');
   }
+  // Pre-launch: nothing is sold, so stock never limits a shopping list (the per-line limit still does).
+  if (ignoreStock) return { name: product.name, categoryId: product.categoryId, price, sellable: Number.MAX_SAFE_INTEGER, atLocation: false };
   // At a covered delivery location only that location's warehouses count; otherwise any active warehouse.
   const pin = validPin(loc);
   const candidates = pin ? (await warehouseCandidates(pin)).filter((c) => !c.atCapacity) : [];
@@ -369,7 +376,7 @@ function assertQuantity(qty: number, sellable: number, maxPerLine: number, name:
 export async function addItem(owner: CartOwner | null, raw: unknown, loc: CartLocation = {}, analytics: AnalyticsCaller = null, source: 'cart' | 'wishlist' = 'cart') {
   const input = addItemInput.parse(raw);
   const settings = await getStoreSettings();
-  const item = await loadPurchasable(input.productId, input.variantId, loc);
+  const item = await loadPurchasable(input.productId, input.variantId, loc, settings.prelaunchMode);
   // Signed-in customers get their (single) cart up front. A guest's cart is created only once the
   // add is accepted: a refused add must not leave an orphan empty cart behind (its new cookie never
   // reached the browser on the error response, so every retry used to create another cart).
@@ -455,7 +462,7 @@ export async function setQuantity(owner: CartOwner | null, itemId: string, raw: 
     // Decreasing is always allowed (helps fix "insufficient" lines); increasing re-checks stock.
     let added: Purchasable | null = null;
     if (quantity > line.quantity) {
-      added = await loadPurchasable(line.productId, line.variantId, loc);
+      added = await loadPurchasable(line.productId, line.variantId, loc, settings.prelaunchMode);
       assertQuantityTracked(
         analytics,
         { cartId, productId: line.productId, variantId: line.variantId, previousQty: line.quantity, desiredQty: quantity, source: 'quantity_update', pincode },

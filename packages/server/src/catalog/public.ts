@@ -9,6 +9,7 @@ import {
 } from '@20mart/shared';
 import { z } from 'zod';
 import { productStockState, bestLineStock, type StockRow } from '../fulfillment';
+import { prelaunchActive } from '../settings';
 
 const inventoryStockSelect = {
   id: true,
@@ -60,7 +61,7 @@ const cardSelect = {
 
 type CardRow = Prisma.ProductGetPayload<{ select: typeof cardSelect }>;
 
-function toCard(p: CardRow): StorefrontProduct {
+function toCard(p: CardRow, prelaunch = false): StorefrontProduct {
   return {
     id: p.id,
     slug: p.slug,
@@ -72,7 +73,8 @@ function toCard(p: CardRow): StorefrontProduct {
     brand: p.brand,
     category: p.category,
     image: p.images[0] ? { url: p.images[0].url, alt: p.images[0].altText || p.name } : null,
-    stockState: productStockState(p.inventories.map(toStockRow), p.variants.length > 0).state,
+    // Pre-launch: no stock is held yet, so items stay addable to a shopping list (never sold).
+    stockState: prelaunch ? 'IN_STOCK' : productStockState(p.inventories.map(toStockRow), p.variants.length > 0).state,
     isFeatured: p.isFeatured,
     hasVariants: p.variants.length > 0,
   };
@@ -104,11 +106,12 @@ export type PublicProductQuery = z.input<typeof publicProductQuery>;
 
 export async function listPublicProducts(raw: PublicProductQuery = {}): Promise<Paginated<StorefrontProduct>> {
   const query = publicProductQuery.parse(raw);
+  const prelaunch = await prelaunchActive();
   const and: Prisma.ProductWhereInput[] = [visibleProductWhere];
   if (query.category) and.push({ OR: [{ category: { slug: query.category } }, { category: { parent: { slug: query.category } } }] });
   if (query.brand) and.push({ brand: { slug: query.brand } });
   if (query.pricePoint) and.push({ pricePoint: { amountPaise: query.pricePoint, isActive: true } });
-  if (query.inStock) {
+  if (query.inStock && !prelaunch) {
     // Sellable stock (after reservations and safety stock) at an ACTIVE warehouse,
     // on the product row (no variants) or on an active variant row.
     const rows = await prisma.$queryRaw<{ productId: string }[]>`
@@ -154,15 +157,18 @@ export async function listPublicProducts(raw: PublicProductQuery = {}): Promise<
     prisma.product.findMany({ where, orderBy, skip: (query.page - 1) * query.pageSize, take: query.pageSize, select: cardSelect }),
     prisma.product.count({ where }),
   ]);
-  return { items: rows.map(toCard), total, page: query.page, pageSize: query.pageSize };
+  return { items: rows.map((r) => toCard(r, prelaunch)), total, page: query.page, pageSize: query.pageSize };
 }
 
 /** Public cards for a set of ids (wishlist/cart hydration). Order follows `ids`. */
 export async function getPublicProductsByIds(ids: string[], limit = 60): Promise<StorefrontProduct[]> {
   const unique = [...new Set(ids)].filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, limit);
   if (!unique.length) return [];
-  const rows = await prisma.product.findMany({ where: { AND: [visibleProductWhere, { id: { in: unique } }] }, select: cardSelect });
-  const byId = new Map(rows.map((r) => [r.id, toCard(r)]));
+  const [rows, prelaunch] = await Promise.all([
+    prisma.product.findMany({ where: { AND: [visibleProductWhere, { id: { in: unique } }] }, select: cardSelect }),
+    prelaunchActive(),
+  ]);
+  const byId = new Map(rows.map((r) => [r.id, toCard(r, prelaunch)]));
   return unique.map((id) => byId.get(id)).filter((p): p is StorefrontProduct => !!p);
 }
 
@@ -191,7 +197,8 @@ export async function getPublicProduct(slug: string): Promise<StorefrontProductD
     },
   });
   if (!p) return null;
-  const card = toCard({ ...p, images: p.images.slice(0, 1) });
+  const prelaunch = await prelaunchActive();
+  const card = toCard({ ...p, images: p.images.slice(0, 1) }, prelaunch);
   return {
     ...card,
     sku: p.sku,
@@ -206,7 +213,7 @@ export async function getPublicProduct(slug: string): Promise<StorefrontProductD
         name: v.name,
         sellingPricePaise: v.sellingPricePaise,
         mrpPaise: v.mrpPaise,
-        stockState: inv ? stockStateOf(inv.sellable, inv.lowStockThreshold) : 'OUT',
+        stockState: prelaunch ? 'IN_STOCK' : inv ? stockStateOf(inv.sellable, inv.lowStockThreshold) : 'OUT',
       };
     }),
   };
@@ -219,7 +226,8 @@ export async function getRelatedProducts(productId: string, categorySlug: string
     take: limit,
     select: cardSelect,
   });
-  return rows.map(toCard);
+  const prelaunch = await prelaunchActive();
+  return rows.map((r) => toCard(r, prelaunch));
 }
 
 const visibleCountFilter = { where: visibleProductWhere } as const;

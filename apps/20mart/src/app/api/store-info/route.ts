@@ -13,6 +13,7 @@ export async function GET() {
       freeDeliveryThresholdPaise: s.freeDeliveryThresholdPaise,
       minOrderPaise: s.minOrderPaise,
       maxQtyPerLine: s.maxQtyPerLine,
+      prelaunchMode: s.prelaunchMode,
       paymentMethods: enabledPaymentMethods(s),
     },
     { headers: { 'cache-control': 'public, max-age=60' } }

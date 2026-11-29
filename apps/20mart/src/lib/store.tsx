@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { captureAttribution } from './attribution';
 import { EMPTY_CART, type CartView, type StorefrontProduct } from '@20mart/shared';
 
 /**
@@ -239,6 +240,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Initial load: session + cart. After sign-in, import any pre-login (P0 localStorage) wishlist once.
   useEffect(() => {
+    captureAttribution();
     void refreshUser();
     void refreshCart();
   }, [refreshUser, refreshCart]);

@@ -21,6 +21,7 @@ interface Settings {
   operatingHoursEnd: string;
   reservationMinutes: number;
   maxQtyPerLine: number;
+  prelaunchMode: boolean;
 }
 
 export function DeliverySettingsForm({ initial, onlineConfigured }: { initial: Settings; onlineConfigured: boolean }) {
@@ -50,7 +51,7 @@ export function DeliverySettingsForm({ initial, onlineConfigured }: { initial: S
     }
   };
 
-  const toggle = (k: 'deliveryEnabled' | 'codEnabled' | 'onlinePaymentEnabled', label: string, hint: string, disabled = false) => (
+  const toggle = (k: 'deliveryEnabled' | 'codEnabled' | 'onlinePaymentEnabled' | 'prelaunchMode', label: string, hint: string, disabled = false) => (
     <label className={`flex items-start gap-2.5 rounded-lg border border-line p-2.5 ${disabled ? 'opacity-60' : ''}`}>
       <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand-green" disabled={disabled} checked={s[k]} onChange={(e) => setS({ ...s, [k]: e.target.checked })} />
       <span>
@@ -73,6 +74,11 @@ export function DeliverySettingsForm({ initial, onlineConfigured }: { initial: S
             !onlineConfigured
           )}
         </div>
+        {toggle(
+          'prelaunchMode',
+          'Pre-launch mode',
+          'Customers save their cart as a shopping list with a verified mobile number. Stock is not enforced, real ordering is refused, and no payment, stock hold or delivery is created.'
+        )}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {(
             [

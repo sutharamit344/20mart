@@ -125,3 +125,21 @@ export async function verifyOtp(confirmation: ConfirmationResult, code: string, 
   }
   return body?.redirectTo ?? '/account';
 }
+
+/**
+ * Confirm the OTP and return the short-lived Firebase ID token WITHOUT creating a 20Mart session
+ * (pre-launch registration verifies the number server-side with this token). Firebase is signed out at once.
+ */
+export async function confirmOtpToken(confirmation: ConfirmationResult, code: string): Promise<string> {
+  try {
+    const cred = await confirmation.confirm(code);
+    return await cred.user.getIdToken();
+  } catch (e) {
+    throw toError(e);
+  } finally {
+    load()
+      .then(({ auth, m }) => m.signOut(auth))
+      .catch(() => undefined);
+    resetVerifier();
+  }
+}

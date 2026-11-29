@@ -250,6 +250,10 @@ function cartBlockers(lines: CartLine[]) {
  */
 export async function placeOrder(userId: string, raw: unknown, analytics: AnalyticsCaller = null): Promise<PlaceOrderResult> {
   const input = placeOrderInput.parse(raw);
+  // Pre-launch: no real orders, stock holds or payments. Carts are saved via registerPrelaunch.
+  if ((await getStoreSettings()).prelaunchMode) {
+    throw new AppError(409, 'PRELAUNCH_MODE', "20Mart isn't taking orders yet. Save your cart as a shopping list instead.");
+  }
   try {
     return await placeOrderOnce(userId, input, analytics);
   } catch (e) {

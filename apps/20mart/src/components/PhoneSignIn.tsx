@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { ConfirmationResult } from 'firebase/auth';
 import { AlertCircle, ArrowLeft, Loader2, Smartphone } from 'lucide-react';
-import { PhoneAuthError, sendOtp, verifyOtp } from '../lib/phoneAuth';
+import { confirmOtpToken, PhoneAuthError, sendOtp, verifyOtp } from '../lib/phoneAuth';
 
 // 20Mart delivers only in India, so the country code is fixed.
 const DIAL = '+91';
@@ -15,8 +15,21 @@ const RECAPTCHA_ID = 'phone-auth-recaptcha';
 
 export type PhoneStep = 'phone' | 'otp';
 
-/** Mobile number + OTP sign-in, rendered inside the existing auth card. Reports its step so the card can adapt. */
-export function PhoneSignIn({ returnTo, onStepChange, mode = 'signin' }: { returnTo: string; onStepChange?: (step: PhoneStep) => void; mode?: 'signin' | 'link' }) {
+/**
+ * Mobile number + OTP sign-in, rendered inside the existing auth card. Reports its step so the card can adapt.
+ * With `onVerified` it only verifies the number (no 20Mart session is created) and hands back the Firebase ID token.
+ */
+export function PhoneSignIn({
+  returnTo,
+  onStepChange,
+  mode = 'signin',
+  onVerified,
+}: {
+  returnTo: string;
+  onStepChange?: (step: PhoneStep) => void;
+  mode?: 'signin' | 'link';
+  onVerified?: (idToken: string, e164: string) => void;
+}) {
   const [step, setStep] = useState<PhoneStep>('phone');
   const [number, setNumber] = useState('');
   const [touched, setTouched] = useState(false);
@@ -74,6 +87,14 @@ export function PhoneSignIn({ returnTo, onStepChange, mode = 'signin' }: { retur
       setVerifying(true);
       setError(null);
       try {
+        if (onVerified) {
+          const idToken = await confirmOtpToken(confirmation.current, code);
+          confirmation.current = null;
+          inFlight.current = false;
+          setVerifying(false);
+          onVerified(idToken, e164);
+          return;
+        }
         const to = await verifyOtp(confirmation.current, code, returnTo, mode);
         window.location.assign(to); // full load so the header, cart and account pick up the new session
         return; // keep the loading state while navigating
@@ -91,7 +112,7 @@ export function PhoneSignIn({ returnTo, onStepChange, mode = 'signin' }: { retur
       inFlight.current = false;
       setVerifying(false);
     },
-    [returnTo, mode]
+    [returnTo, mode, onVerified, e164]
   );
 
   const fill = (start: number, raw: string) => {
@@ -196,7 +217,7 @@ export function PhoneSignIn({ returnTo, onStepChange, mode = 'signin' }: { retur
             className="flex w-full h-12 items-center justify-center gap-2 rounded-xl bg-brand-green px-4 text-sm font-bold text-white transition-all hover:bg-brand-green-hover active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-brand-orange/40 disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {sending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Smartphone className="h-5 w-5" />}
-            <span>{sending ? 'Sending OTP…' : mode === 'link' ? 'Send OTP to verify' : 'Send OTP'}</span>
+            <span>{sending ? 'Sending OTP…' : mode === 'link' || onVerified ? 'Send OTP to verify' : 'Send OTP'}</span>
           </button>
         </form>
       ) : (

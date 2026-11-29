@@ -29,6 +29,7 @@ export async function getCheckoutSummary(userId: string, addressId?: string | nu
   if (!selected) blockers.push('Add a delivery address');
   if (cart.coupon && !cart.coupon.valid) blockers.push(`Coupon ${cart.coupon.code}: ${cart.coupon.message ?? 'not valid'} — remove it to continue`);
   if (!paymentMethods.length) blockers.push('Ordering is temporarily unavailable — no payment method is enabled');
+  if (settings.prelaunchMode) blockers.unshift("20Mart isn't taking orders yet — save your cart as a shopping list instead");
   // CHECKOUT_STARTED: the customer reached checkout with a non-empty cart. Reloads, address changes
   // and retries on the same day count once per cart.
   if (cartId && cart.lines.length) {

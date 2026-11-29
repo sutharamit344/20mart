@@ -16,6 +16,11 @@ export async function getStoreSettings() {
 }
 export type StoreSettingsRow = Awaited<ReturnType<typeof getStoreSettings>>;
 
+/** Pre-launch mode: carts become shopping lists (no stock enforced) and ordering is refused. */
+export async function prelaunchActive() {
+  return (await getStoreSettings()).prelaunchMode;
+}
+
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24h HH:MM');
 const paise = z.coerce.number().int().min(0).max(10_000_000);
 
@@ -32,6 +37,7 @@ export const storeSettingsInput = z
     operatingHoursEnd: hhmm,
     reservationMinutes: z.coerce.number().int().min(5).max(1440),
     maxQtyPerLine: z.coerce.number().int().min(1).max(100),
+    prelaunchMode: z.boolean(),
   })
   .partial();
 

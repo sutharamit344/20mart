@@ -1,0 +1,18 @@
+import { AppError, rateLimit, registerPrelaunch } from '@20mart/server';
+import { clientMeta, customerRoute } from '@20mart/server/next';
+
+const owner = (c: { id: string } | null, g: string | null) => (c ? { userId: c.id } : g ? { guestToken: g } : null);
+
+/**
+ * Save the cart as a pre-launch shopping list (no order, payment, stock hold or delivery).
+ * The mobile number comes from the session (verified account) or a fresh Firebase OTP token; never the body.
+ */
+export const POST = customerRoute(
+  { auth: 'optional', rateLimit: { key: 'prelaunch-register', limit: 5, windowMs: 60_000 } },
+  async ({ req, customer, guestToken }) => {
+    const ip = clientMeta(req).ipAddress ?? 'anon';
+    const r = await rateLimit(`prelaunch-ip:${ip}`, 20, 10 * 60_000);
+    if (!r.ok) throw new AppError(429, 'RATE_LIMITED', 'Too many attempts. Please try again later.');
+    return registerPrelaunch(owner(customer, guestToken), customer, await req.json().catch(() => ({})));
+  }
+);
