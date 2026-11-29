@@ -75,6 +75,9 @@ export function breadcrumbJsonLd(items: { name: string; path: string }[]) {
 /** Product + Offer(s) from live data. Variants become an AggregateOffer over their real prices. */
 export function productJsonLd(p: StorefrontProductDetail) {
   const url = absoluteUrl(`/product/${p.slug}`);
+  // Pre-launch: the catalog shows items as addable to a shopping list, but nothing can be bought or
+  // delivered yet, so the offer is never advertised as available (price stays truthful).
+  const prelaunch = !!p.prelaunch;
   const seller = { '@id': absoluteUrl('/#organization') };
   const offers =
     p.variants.length > 0
@@ -84,7 +87,7 @@ export function productJsonLd(p: StorefrontProductDetail) {
           lowPrice: rupees(Math.min(...p.variants.map((v) => v.sellingPricePaise))),
           highPrice: rupees(Math.max(...p.variants.map((v) => v.sellingPricePaise))),
           offerCount: p.variants.length,
-          availability: AVAILABILITY[p.variants.some((v) => v.stockState !== 'OUT') ? 'IN_STOCK' : 'OUT'],
+          availability: AVAILABILITY[!prelaunch && p.variants.some((v) => v.stockState !== 'OUT') ? 'IN_STOCK' : 'OUT'],
           url,
           seller,
         }
@@ -92,7 +95,7 @@ export function productJsonLd(p: StorefrontProductDetail) {
           '@type': 'Offer',
           priceCurrency: 'INR',
           price: rupees(p.sellingPricePaise),
-          availability: AVAILABILITY[p.stockState],
+          availability: AVAILABILITY[prelaunch ? 'OUT' : p.stockState],
           itemCondition: 'https://schema.org/NewCondition',
           url,
           seller,

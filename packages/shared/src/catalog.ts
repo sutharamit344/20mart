@@ -38,6 +38,8 @@ export interface StorefrontProductDetail extends StorefrontProduct {
   variants: StorefrontVariant[];
   seoTitle: string | null;
   seoDescription: string | null;
+  /** Store is in pre-launch: shown as available for shopping lists, but nothing can be bought or delivered yet. */
+  prelaunch?: boolean;
 }
 
 export interface StorefrontCategory {

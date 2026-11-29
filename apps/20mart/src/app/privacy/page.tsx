@@ -87,8 +87,24 @@ export default function PrivacyPolicyPage() {
           </p>
         </section>
 
+        <section id="prelaunch" className="space-y-2 scroll-mt-24">
+          <h2 className="text-sm sm:text-base font-bold text-ink">5. Pre-launch Shopping Lists</h2>
+          <p>
+            Before 20Mart starts delivering in your area you can save your cart as a shopping list. We keep your name, verified mobile number, PIN code, area and the products you chose, only to plan
+            our launch and to activate your launch coupon. Offers and launch updates are sent only if you tick the optional consent box, and you can withdraw that consent at any time.
+          </p>
+          <p>
+            Your details are kept for at most 12 months after your last submission, or until you delete them. You can view, change consent or delete your registration on the{' '}
+            <Link href="/prelaunch/manage" className="text-brand-green font-bold underline">
+              manage registration
+            </Link>{' '}
+            page (or in My Account). Deleting your 20Mart account also removes these details. After deletion we keep only anonymous data (PIN code and products) and a one-way code of your number
+            so the launch coupon cannot be claimed twice.
+          </p>
+        </section>
+
         <section className="space-y-2">
-          <h2 className="text-sm sm:text-base font-bold text-ink">5. Contact Our Data Protection Team</h2>
+          <h2 className="text-sm sm:text-base font-bold text-ink">6. Contact Our Data Protection Team</h2>
           <p>
             For inquiries regarding privacy, data deletion, or updating your information, please visit our{' '}
             <Link href="/contact" className="text-brand-green font-bold underline">

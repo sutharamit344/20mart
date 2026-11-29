@@ -1,5 +1,9 @@
 import { prisma, Prisma } from '@20mart/database';
 import { z } from 'zod';
+import { anonymiseRegistration, countPurgeEligible, hashPhone, PRELAUNCH_RETENTION_MONTHS, purgeEligibleWhere } from './prelaunch-privacy';
+import { audit } from './audit';
+import type { AdminContext } from './auth/admin';
+import { logger } from './observability';
 import { evaluateCart, findCartId, type CartOwner } from './cart';
 import { AppError, notFound } from './errors';
 import { getStoreSettings, PINCODE_REGEX } from './settings';
@@ -54,6 +58,8 @@ export const prelaunchRegisterInput = z.object({
     .pipe(z.string().min(2, 'Enter your area or locality').max(100, 'Area is too long').regex(/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .,'()/&#-]*$/u, 'Remove special characters')),
   /** Firebase ID token from a fresh OTP verification (not needed when signed in with a mobile number). */
   idToken: z.string().max(4096).optional(),
+  /** Optional promotional consent (unticked by default; not needed for the reward). */
+  marketingConsent: z.boolean().optional().default(false),
   /** Cart value the customer saw; a mismatch means prices changed and must be reviewed. */
   expectedSubtotalPaise: z.number().int().min(0).max(100_000_000),
   attribution: z
@@ -77,7 +83,40 @@ export const prelaunchRegisterInput = z.object({
 });
 export type PrelaunchRegisterInput = z.input<typeof prelaunchRegisterInput>;
 
-export const maskPhone = (e164: string) => `${e164.slice(0, 3)} ••••• ${e164.slice(-5)}`;
+export const maskPhone = (e164: string | null) => (e164 ? `${e164.slice(0, 3)} ••••• ${e164.slice(-5)}` : 'Anonymised');
+
+export interface SubmissionItem {
+  productId: string;
+  variantId: string | null;
+  productName: string;
+  productSku: string;
+  variantName: string | null;
+  quantity: number;
+  unitPricePaise: number;
+  mrpPaise: number;
+  lineTotalPaise: number;
+}
+export interface SubmissionChanges {
+  added: { productId: string; variantId: string | null; productName: string; variantName: string | null; quantity: number }[];
+  removed: { productId: string; variantId: string | null; productName: string; variantName: string | null; quantity: number }[];
+  quantityChanged: { productId: string; variantId: string | null; productName: string; variantName: string | null; from: number; to: number }[];
+}
+
+/** Products added, removed or with a changed quantity between two submissions. */
+export function diffSubmissions(before: SubmissionItem[], after: SubmissionItem[]): SubmissionChanges {
+  const key = (i: SubmissionItem) => `${i.productId}:${i.variantId ?? '-'}`;
+  const pick = (i: SubmissionItem) => ({ productId: i.productId, variantId: i.variantId, productName: i.productName, variantName: i.variantName });
+  const old = new Map(before.map((i) => [key(i), i]));
+  const now = new Map(after.map((i) => [key(i), i]));
+  const changes: SubmissionChanges = { added: [], removed: [], quantityChanged: [] };
+  for (const [k, i] of now) {
+    const o = old.get(k);
+    if (!o) changes.added.push({ ...pick(i), quantity: i.quantity });
+    else if (o.quantity !== i.quantity) changes.quantityChanged.push({ ...pick(i), from: o.quantity, to: i.quantity });
+  }
+  for (const [k, o] of old) if (!now.has(k)) changes.removed.push({ ...pick(o), quantity: o.quantity });
+  return changes;
+}
 
 export interface PrelaunchDeps {
   verifyPhone: (idToken: string) => Promise<VerifiedPhoneIdentity>;
@@ -146,16 +185,31 @@ export async function registerPrelaunch(
     ...(customer ? { userId: customer.id } : {}),
   };
 
+  const phoneHash = hashPhone(phoneNumber);
   const result = await prisma.$transaction(async (tx) => {
     // Serialise submissions for one number: one registration and one reward, even under double submits.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'prelaunch:' + phoneNumber}))`;
-    const existing = await tx.prelaunchRegistration.findUnique({ where: { phoneNumber }, select: { id: true } });
+    // The hash also finds a registration whose personal data was erased: same row, no second reward.
+    const existing = await tx.prelaunchRegistration.findFirst({
+      where: { OR: [{ phoneHash }, { phoneNumber }] },
+      select: { id: true, marketingConsent: true, marketingConsentAt: true },
+    });
+    const consent = input.marketingConsent
+      ? { marketingConsent: true, marketingConsentAt: existing?.marketingConsent ? existing.marketingConsentAt : now, marketingConsentWithdrawnAt: null }
+      : existing?.marketingConsent
+        ? { marketingConsent: false, marketingConsentWithdrawnAt: now }
+        : {};
     const reg = existing
-      ? await tx.prelaunchRegistration.update({ where: { id: existing.id }, data: { ...summary, submitCount: { increment: 1 } } })
+      ? await tx.prelaunchRegistration.update({
+          where: { id: existing.id },
+          data: { ...summary, ...consent, phoneNumber, phoneHash, anonymisedAt: null, anonymisedReason: null, submitCount: { increment: 1 } },
+        })
       : await tx.prelaunchRegistration.create({
           data: {
             ...summary,
+            ...consent,
             phoneNumber,
+            phoneHash,
             firstSubmittedAt: now,
             utmSource: a.utmSource ?? null,
             utmMedium: a.utmMedium ?? null,
@@ -165,13 +219,29 @@ export async function registerPrelaunch(
             campaignId,
           },
         });
+    // Immutable history: snapshot + what changed since the previous submission.
+    const previous = await tx.prelaunchSubmission.findFirst({ where: { registrationId: reg.id }, orderBy: { sequence: 'desc' }, select: { items: true } });
+    const snapshot: SubmissionItem[] = items.map(({ addedPricePaise: _a, ...i }) => i);
+    await tx.prelaunchSubmission.create({
+      data: {
+        registrationId: reg.id,
+        sequence: reg.submitCount,
+        submittedAt: now,
+        itemCount: summary.itemCount,
+        totalQuantity: summary.totalQuantity,
+        cartValuePaise,
+        items: snapshot as unknown as Prisma.InputJsonValue,
+        changes: previous ? (diffSubmissions(previous.items as unknown as SubmissionItem[], snapshot) as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+      },
+    });
     await tx.prelaunchRegistrationItem.deleteMany({ where: { registrationId: reg.id } });
     await tx.prelaunchRegistrationItem.createMany({ data: items.map((i) => ({ ...i, registrationId: reg.id })) });
     await tx.prelaunchReward.createMany({
       data: [{ registrationId: reg.id, phoneNumber, amountPaise: PRELAUNCH_REWARD_PAISE, termsVersion: PRELAUNCH_REWARD_TERMS }],
       skipDuplicates: true,
     });
-    const reward = await tx.prelaunchReward.findUniqueOrThrow({ where: { phoneNumber }, select: { amountPaise: true, status: true } });
+    // A reward that was cancelled when personal data was erased is never re-issued; it only gets its number back.
+    const reward = await tx.prelaunchReward.update({ where: { registrationId: reg.id }, data: { phoneNumber }, select: { amountPaise: true, status: true } });
     return { reg, reward, isUpdate: !!existing };
   });
 
@@ -183,10 +253,85 @@ export async function registerPrelaunch(
     totalQuantity: result.reg.totalQuantity,
     cartValuePaise: result.reg.cartValuePaise,
     reward: result.reward,
+    marketingConsent: result.reg.marketingConsent,
   };
 }
 
-/* ─────────────────────────────── Admin (read-only) ─────────────────────────────── */
+/* ─────────────────────────── Customer self-service ─────────────────────────── */
+
+export const prelaunchManageInput = z.object({
+  /** Fresh OTP token; not needed when the signed-in account owns the registration. */
+  idToken: z.string().max(4096).optional(),
+  action: z.enum(['status', 'withdraw_consent', 'give_consent', 'erase']).default('status'),
+});
+
+const ownRegistrationSelect = {
+  id: true, fullName: true, phoneNumber: true, pincode: true, locality: true, itemCount: true, totalQuantity: true,
+  cartValuePaise: true, submitCount: true, lastSubmittedAt: true, marketingConsent: true,
+  reward: { select: { amountPaise: true, status: true } },
+} satisfies Prisma.PrelaunchRegistrationSelect;
+
+/**
+ * Let a customer see their registration, withdraw (or give) promotional consent, or erase their personal
+ * data. Ownership is proved by the signed-in account (linked account or its verified number) or by a fresh OTP.
+ */
+export async function managePrelaunch(customer: Pick<CurrentCustomer, 'id' | 'phoneNumber'> | null, raw: unknown, deps: PrelaunchDeps = defaultDeps) {
+  const input = prelaunchManageInput.parse(raw);
+  const or: Prisma.PrelaunchRegistrationWhereInput[] = [];
+  if (customer) {
+    or.push({ userId: customer.id });
+    if (customer.phoneNumber) or.push({ phoneNumber: customer.phoneNumber }, { phoneHash: hashPhone(customer.phoneNumber) });
+  }
+  if (input.idToken) {
+    const phone = (await deps.verifyPhone(input.idToken)).phoneNumber;
+    or.push({ phoneNumber: phone }, { phoneHash: hashPhone(phone) });
+  }
+  if (!or.length) throw new AppError(401, 'PHONE_NOT_VERIFIED', 'Please verify your mobile number with an OTP');
+  const reg = await prisma.prelaunchRegistration.findFirst({ where: { OR: or, anonymisedAt: null }, orderBy: { lastSubmittedAt: 'desc' }, select: ownRegistrationSelect });
+  if (!reg) {
+    if (input.action === 'status') return { registered: false as const };
+    throw notFound('Registration');
+  }
+  const now = new Date();
+  if (input.action === 'withdraw_consent' && reg.marketingConsent) {
+    await prisma.prelaunchRegistration.update({ where: { id: reg.id }, data: { marketingConsent: false, marketingConsentWithdrawnAt: now } });
+  } else if (input.action === 'give_consent' && !reg.marketingConsent) {
+    await prisma.prelaunchRegistration.update({ where: { id: reg.id }, data: { marketingConsent: true, marketingConsentAt: now, marketingConsentWithdrawnAt: null } });
+  } else if (input.action === 'erase') {
+    await prisma.$transaction((tx) => anonymiseRegistration(tx, reg.id, 'customer_request', now));
+    logger.info('prelaunch.erased', { category: 'app', reason: 'customer_request' });
+    return { registered: false as const, erased: true };
+  }
+  const fresh = await prisma.prelaunchRegistration.findUniqueOrThrow({ where: { id: reg.id }, select: ownRegistrationSelect });
+  const { id: _id, phoneNumber, ...rest } = fresh;
+  return { registered: true as const, ...rest, phone: maskPhone(phoneNumber) };
+}
+
+/* ─────────────────────────────── Admin ─────────────────────────────── */
+
+/** Erase one registration's personal data on the customer's request (audited). */
+export async function erasePrelaunchAdmin(actor: AdminContext, id: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound('Registration');
+  return prisma.$transaction(async (tx) => {
+    const done = await anonymiseRegistration(tx, id, 'admin_request');
+    if (!done) throw new AppError(409, 'ALREADY_ANONYMISED', 'This registration has no personal data left');
+    await audit(tx, actor, { action: 'Erased pre-launch registration personal data', category: 'CUSTOMER', entityType: 'PrelaunchRegistration', entityId: id, details: 'customer request' });
+    return { ok: true };
+  });
+}
+
+/** Retention purge: anonymise registrations last submitted more than PRELAUNCH_RETENTION_MONTHS ago (audited). */
+export async function purgeExpiredPrelaunch(actor: AdminContext, now = new Date()) {
+  const ids = (await prisma.prelaunchRegistration.findMany({ where: purgeEligibleWhere(now), select: { id: true }, take: 1000 })).map((r) => r.id);
+  let count = 0;
+  for (const id of ids) {
+    if (await prisma.$transaction((tx) => anonymiseRegistration(tx, id, 'retention_expired', now))) count++;
+  }
+  await prisma.$transaction((tx) =>
+    audit(tx, actor, { action: 'Purged expired pre-launch registrations', category: 'CUSTOMER', entityType: 'PrelaunchRegistration', details: `${count} anonymised (older than ${PRELAUNCH_RETENTION_MONTHS} months)` })
+  );
+  return { anonymised: count, remaining: await countPurgeEligible(now) };
+}
 
 export const prelaunchListQuery = z.object({
   page: z.coerce.number().int().min(1).max(1000).default(1),
@@ -212,7 +357,7 @@ export async function listPrelaunchAdmin(raw: unknown) {
   if (q.pincode) and.push({ pincode: q.pincode });
   if (q.status) and.push({ status: q.status });
   const where: Prisma.PrelaunchRegistrationWhereInput = and.length ? { AND: and } : {};
-  const [rows, total, totals] = await Promise.all([
+  const [rows, total, totals, purgeEligible] = await Promise.all([
     prisma.prelaunchRegistration.findMany({
       where,
       orderBy: { lastSubmittedAt: 'desc' },
@@ -220,19 +365,25 @@ export async function listPrelaunchAdmin(raw: unknown) {
       take: pageSize,
       select: {
         id: true, fullName: true, phoneNumber: true, pincode: true, locality: true, status: true, itemCount: true,
-        totalQuantity: true, cartValuePaise: true, submitCount: true, lastSubmittedAt: true, userId: true,
+        totalQuantity: true, cartValuePaise: true, submitCount: true, lastSubmittedAt: true, userId: true, anonymisedAt: true, marketingConsent: true,
         reward: { select: { status: true, amountPaise: true } },
       },
     }),
     prisma.prelaunchRegistration.count({ where }),
-    prisma.prelaunchRegistration.aggregate({ where, _sum: { cartValuePaise: true } }),
+    prisma.prelaunchRegistration.aggregate({ where, _sum: { cartValuePaise: true, submitCount: true } }),
+    countPurgeEligible(),
   ]);
+  /** Unique customers = registrations (total); submissions = every save, including updates. */
+  const submissions = totals._sum.submitCount ?? 0;
   return {
     items: rows.map(({ phoneNumber, ...r }) => ({ ...r, phone: maskPhone(phoneNumber) })),
     total,
     page: q.page,
     pageSize,
     totalCartValuePaise: totals._sum.cartValuePaise ?? 0,
+    submissions,
+    purgeEligible,
+    retentionMonths: PRELAUNCH_RETENTION_MONTHS,
   };
 }
 
@@ -243,6 +394,7 @@ export async function getPrelaunchAdmin(id: string) {
     include: {
       items: { orderBy: { createdAt: 'asc' } },
       reward: true,
+      submissions: { orderBy: { sequence: 'desc' } },
       campaign: { select: { name: true, slug: true } },
       user: { select: { id: true, name: true } },
     },

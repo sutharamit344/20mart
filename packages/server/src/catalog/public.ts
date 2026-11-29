@@ -205,6 +205,7 @@ export async function getPublicProduct(slug: string): Promise<StorefrontProductD
     description: p.description,
     seoTitle: p.seoTitle,
     seoDescription: p.seoDescription,
+    prelaunch,
     images: p.images.map((i) => ({ url: i.url, alt: i.altText || p.name })),
     variants: p.variants.map((v) => {
       const inv = bestLineStock(v.inventories.map(toStockRow), p.id, v.id);

@@ -5,10 +5,10 @@ import Link from 'next/link';
 import { Breadcrumb } from '@20mart/ui';
 import { formatPaise } from '@20mart/shared';
 import { AlertCircle, ArrowLeft, BadgeCheck, CheckCircle2, ClipboardList, Gift, Info, Loader2, ShoppingBag } from 'lucide-react';
-import { storeApi, StoreApiError, useStore } from '../../lib/store';
-import { readAttribution } from '../../lib/attribution';
-import { PhoneSignIn } from '../../components/PhoneSignIn';
-import { phoneSignInEnabled } from '../../lib/phoneAuth';
+import { storeApi, StoreApiError, useStore } from '../../../lib/store';
+import { readAttribution } from '../../../lib/attribution';
+import { PhoneSignIn } from '../../../components/PhoneSignIn';
+import { phoneSignInEnabled } from '../../../lib/phoneAuth';
 
 const panel = 'rounded-2xl border border-line-subtle bg-surface';
 const inputCls =
@@ -23,6 +23,7 @@ interface Result {
   totalQuantity: number;
   cartValuePaise: number;
   reward: { amountPaise: number; status: string };
+  marketingConsent: boolean;
 }
 
 type Field = 'fullName' | 'pincode' | 'locality';
@@ -35,6 +36,7 @@ export default function PrelaunchPage() {
   const [nameTouched, setNameTouched] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [verified, setVerified] = useState<{ idToken: string; e164: string } | null>(null);
+  const [consent, setConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -91,6 +93,7 @@ export default function PrelaunchPage() {
           locality: form.locality.trim(),
           idToken: accountPhone ? undefined : verified?.idToken,
           expectedSubtotalPaise: cart.subtotalPaise,
+          marketingConsent: consent,
           attribution: readAttribution(),
         },
       });
@@ -246,6 +249,10 @@ export default function PrelaunchPage() {
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Edit cart
           </Link>
 
+          <label className="flex items-start gap-2 text-xs text-ink-600">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-brand-green" />
+            <span>Send me 20Mart offers and launch updates by SMS/WhatsApp. Optional — not needed for the launch coupon. You can withdraw any time.</span>
+          </label>
           {message && (
             <div role="alert" className="flex items-start gap-2 rounded-xl bg-danger-soft p-3 text-xs text-danger">
               <AlertCircle className="mt-px h-4 w-4 shrink-0" aria-hidden />
@@ -262,7 +269,13 @@ export default function PrelaunchPage() {
             {submitting ? 'Saving…' : 'Save my shopping list'}
           </button>
           {!phoneReady && <p className="text-center text-2xs text-ink-500">Verify your mobile number to continue.</p>}
-          <p className="text-center text-2xs text-ink-500">No payment is collected. This is not an order.</p>
+          <p className="text-center text-2xs text-ink-500">
+            No payment is collected. This is not an order. We use your details only for the launch and your coupon; see our{' '}
+            <Link href="/privacy" className="underline">
+              privacy policy
+            </Link>
+            .
+          </p>
         </aside>
       </div>
     </div>
@@ -277,12 +290,18 @@ function Confirmation({ result }: { result: Result }) {
         <h1 className="mt-3 text-xl font-semibold text-ink">Your shopping list is saved!</h1>
         {result.isUpdate && <p className="mt-1 text-xs font-medium text-brand-green">Your earlier list was updated.</p>}
         <p className="mt-2 text-sm text-ink-600">Thank you for showing interest in 20Mart. We are preparing to launch in your area.</p>
-        <div className="mt-4 flex items-start gap-2 rounded-xl bg-brand-green/5 p-3 text-left text-sm text-ink-700">
-          <Gift className="mt-0.5 h-5 w-5 shrink-0 text-brand-green" aria-hidden />
-          <span>
-            Your eligible <b>₹{result.reward.amountPaise / 100}</b> first-order launch coupon will be activated when 20Mart starts accepting actual orders in your area.
-          </span>
-        </div>
+        {result.reward.status === 'RESERVED' || result.reward.status === 'ACTIVATED' ? (
+          <div className="mt-4 flex items-start gap-2 rounded-xl bg-brand-green/5 p-3 text-left text-sm text-ink-700">
+            <Gift className="mt-0.5 h-5 w-5 shrink-0 text-brand-green" aria-hidden />
+            <span>
+              Your eligible <b>₹{result.reward.amountPaise / 100}</b> first-order launch coupon will be activated when 20Mart starts accepting actual orders in your area.
+            </span>
+          </div>
+        ) : (
+          <p className="mt-4 rounded-xl bg-surface-muted p-3 text-left text-sm text-ink-600">
+            This mobile number&apos;s launch coupon is no longer available (it was cancelled when its earlier registration data was erased).
+          </p>
+        )}
         <ul className="mt-4 space-y-1.5 text-left text-sm text-ink-600">
           <li className="flex gap-2">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" aria-hidden /> No payment has been collected.
@@ -300,6 +319,11 @@ function Confirmation({ result }: { result: Result }) {
         <Link href="/shop" className="mt-5 inline-flex h-11 items-center rounded-xl bg-brand-orange px-5 text-sm font-semibold text-white hover:bg-brand-orange-600">
           Keep browsing
         </Link>
+        <p className="mt-3 text-2xs">
+          <Link href="/prelaunch/manage" className="font-semibold text-ink-600 underline hover:text-brand-green">
+            Manage offers consent or delete my registration
+          </Link>
+        </p>
       </div>
     </div>
   );

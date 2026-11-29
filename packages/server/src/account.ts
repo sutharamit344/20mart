@@ -1,6 +1,7 @@
 import { prisma, Prisma } from '@20mart/database';
 import { AppError } from './errors';
 import { logger } from './observability';
+import { anonymisePrelaunchForUser } from './prelaunch-privacy';
 
 type Tx = Prisma.TransactionClient;
 
@@ -42,7 +43,7 @@ async function anonymise(tx: Tx, userId: string) {
 /** Customer-initiated deletion. Refused while an order is still in progress or a refund is pending. */
 export async function deleteCustomerAccount(userId: string) {
   await prisma.$transaction(async (tx) => {
-    const user = await tx.user.findUnique({ where: { id: userId }, select: { deletedAt: true } });
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { deletedAt: true, phoneNumber: true } });
     if (!user || user.deletedAt) throw new AppError(404, 'NOT_FOUND', 'Account not found');
     const open = await tx.order.count({
       where: {
@@ -53,6 +54,9 @@ export async function deleteCustomerAccount(userId: string) {
     if (open > 0) {
       throw new AppError(409, 'ACCOUNT_HAS_OPEN_ORDERS', 'You have an order in progress or a refund pending. Please wait until it is completed, then try again.');
     }
+    // Pre-launch shopping lists made by this person (linked account or its verified number) lose their
+    // personal data too; anonymous demand data stays. Not done when an account is merely retired on link.
+    await anonymisePrelaunchForUser(tx, userId, user.phoneNumber);
     await anonymise(tx, userId);
   });
   logger.info('customer.account_deleted', { category: 'auth', userId });

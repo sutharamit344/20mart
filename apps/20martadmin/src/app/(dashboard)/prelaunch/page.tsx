@@ -3,6 +3,7 @@ import { listPrelaunchAdmin } from '@20mart/server';
 import { requireAdminPage } from '@20mart/server/next';
 import { AccessDenied, formatINR, PageHeader, Pagination, Panel, StatusBadge, Table, TableEmpty, TBody, Td, Th, THead } from '../../../components/ui';
 import { FilterBar } from '../../../components/FilterBar';
+import { PurgeExpiredButton } from './PrelaunchActions';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +19,8 @@ export default async function PrelaunchPage(props: { searchParams: Promise<Recor
     <div className="space-y-3 sm:space-y-4">
       <PageHeader
         title="Pre-launch registrations"
-        description={`Shopping lists saved before launch · ${data.total} registration${data.total === 1 ? '' : 's'} · ${formatINR(data.totalCartValuePaise)} listed. These are not orders and are never counted as sales.`}
+        description={`Shopping lists saved before launch · ${data.total} unique customer${data.total === 1 ? '' : 's'} · ${data.submissions} submission${data.submissions === 1 ? '' : 's'} · ${formatINR(data.totalCartValuePaise)} listed. These are not orders and are never counted as sales.`}
+        actions={ctx.permissions.has('prelaunch.manage') ? <PurgeExpiredButton eligible={data.purgeEligible} months={data.retentionMonths} /> : undefined}
       />
       <FilterBar
         placeholder="Name, area or mobile…"
@@ -42,17 +44,18 @@ export default async function PrelaunchPage(props: { searchParams: Promise<Recor
               <tr key={r.id} className="hover:bg-surface-muted/60">
                 <Td>
                   <Link href={`/prelaunch/${r.id}`} className="font-semibold text-ink hover:text-brand-orange-600">
-                    {r.fullName}
+                    {r.fullName ?? 'Anonymised'}
                   </Link>
                   <p className="text-2xs text-ink-400">
-                    {r.userId ? 'Signed-in customer' : 'Guest'}
-                    {r.submitCount > 1 ? ` · updated ${r.submitCount - 1}×` : ''}
+                    {r.anonymisedAt ? 'Personal data erased' : r.userId ? 'Signed-in customer' : 'Guest'}
+                    {r.submitCount > 1 ? ` · ${r.submitCount} submissions` : ''}
+                    {r.marketingConsent ? ' · offers opt-in' : ''}
                   </p>
                 </Td>
                 <Td className="whitespace-nowrap text-ink-600 tabular-nums">{r.phone}</Td>
                 <Td>
                   <span className="tabular-nums">{r.pincode}</span>
-                  <p className="text-2xs text-ink-400">{r.locality}</p>
+                  <p className="text-2xs text-ink-400">{r.locality ?? '—'}</p>
                 </Td>
                 <Td className="text-right tabular-nums">
                   {r.itemCount}

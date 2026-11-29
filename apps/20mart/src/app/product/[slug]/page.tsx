@@ -28,7 +28,7 @@ export async function generateMetadata(props: ProductPageProps): Promise<Metadat
   const product = await getProduct(params.slug).catch(() => null);
   if (!product) return { title: 'Product not found – 20Mart' };
   const title = product.seoTitle || `${product.name} – ${formatPaise(product.sellingPricePaise)} | 20Mart`;
-  const description = product.seoDescription || product.shortDescription || product.description?.slice(0, 160) || `Buy ${product.name} at 20Mart.`;
+  const description = product.seoDescription || product.shortDescription || product.description?.slice(0, 160) || (product.prelaunch ? `${product.name} – coming soon to 20Mart.` : `Buy ${product.name} at 20Mart.`);
   return pageMetadata({
     title,
     description,

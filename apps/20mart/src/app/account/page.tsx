@@ -9,6 +9,7 @@ import { Heart, MapPin, Package, Truck } from 'lucide-react';
 import { AccountLayout } from '../../components/AccountLayout';
 import { ProfileCard } from '../../components/ProfileCard';
 import { DeleteAccount, SignInMethods } from '../../components/AccountSecurity';
+import { PrelaunchManage } from '../../components/PrelaunchManage';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,6 +70,7 @@ export default async function AccountDashboard() {
         <Suspense fallback={null}>
           <SignInMethods />
         </Suspense>
+        <PrelaunchManage embedded />
         <DeleteAccount />
       </div>
     </AccountLayout>

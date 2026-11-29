@@ -4,6 +4,18 @@ import { notFound } from 'next/navigation';
 import { getPrelaunchAdmin, toAppError } from '@20mart/server';
 import { requireAdminPage } from '@20mart/server/next';
 import { AccessDenied, formatINR, PageHeader, Panel, StatusBadge, Table, TBody, Td, Th, THead } from '../../../../components/ui';
+import { EraseRegistrationButton } from '../PrelaunchActions';
+
+type Change = { productName: string; variantName: string | null; quantity?: number; from?: number; to?: number };
+type Changes = { added: Change[]; removed: Change[]; quantityChanged: Change[] } | null;
+type SnapItem = { productName: string; variantName: string | null; quantity: number; lineTotalPaise: number };
+const label = (c: Change) => `${c.productName}${c.variantName ? ` (${c.variantName})` : ''}`;
+const REASONS: Record<string, string> = {
+  account_deleted: 'customer deleted their account',
+  customer_request: 'customer request (self-service)',
+  admin_request: 'customer request (by admin)',
+  retention_expired: 'retention period expired',
+};
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +41,7 @@ export default async function PrelaunchDetailPage(props: { params: Promise<{ id:
   return (
     <div className="space-y-3 sm:space-y-4">
       <PageHeader
-        title={r.fullName}
+        title={r.fullName ?? 'Anonymised registration'}
         description="Pre-launch shopping list. Not an order: no payment, stock or delivery is attached."
         actions={
           <Link href="/prelaunch" className="text-xs font-semibold text-brand-orange-600 hover:underline">
@@ -37,14 +49,23 @@ export default async function PrelaunchDetailPage(props: { params: Promise<{ id:
           </Link>
         }
       />
+      {r.anonymisedAt && (
+        <p className="rounded-xl bg-surface-muted px-3 py-2 text-xs text-ink-600">
+          Personal data erased on {when(r.anonymisedAt)} ({REASONS[r.anonymisedReason ?? ''] ?? r.anonymisedReason}). Only anonymous demand data remains.
+        </p>
+      )}
+      {!r.anonymisedAt && ctx.permissions.has('prelaunch.manage') && <EraseRegistrationButton id={r.id} />}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
         <Panel title="Customer" bodyClassName="p-3 sm:p-4">
           <dl className="divide-y divide-line text-xs">
             <Row label="Mobile (verified)">
-              <span className="tabular-nums">{r.phoneNumber}</span>
+              <span className="tabular-nums">{r.phoneNumber ?? '—'}</span>
             </Row>
             <Row label="PIN code">{r.pincode}</Row>
-            <Row label="Area / locality">{r.locality}</Row>
+            <Row label="Area / locality">{r.locality ?? '—'}</Row>
+            <Row label="Offers consent">
+              {r.marketingConsent ? `Yes, since ${when(r.marketingConsentAt)}` : r.marketingConsentWithdrawnAt ? `Withdrawn ${when(r.marketingConsentWithdrawnAt)}` : 'No'}
+            </Row>
             <Row label="Account">
               {r.user ? (
                 <Link href={`/customers/${r.user.id}`} className="text-brand-orange-600 hover:underline">
@@ -104,6 +125,36 @@ export default async function PrelaunchDetailPage(props: { params: Promise<{ id:
             ))}
           </TBody>
         </Table>
+      </Panel>
+      <Panel title={`Submission history · ${r.submissions.length}`} bodyClassName="p-3 sm:p-4">
+        <ol className="space-y-3 text-xs">
+          {r.submissions.map((sub) => {
+            const ch = sub.changes as unknown as Changes;
+            const items = sub.items as unknown as SnapItem[];
+            return (
+              <li key={sub.id} className="rounded-lg border border-line-subtle p-2.5">
+                <div className="flex flex-wrap justify-between gap-2">
+                  <span className="font-semibold text-ink">
+                    #{sub.sequence} · {when(sub.submittedAt)}
+                  </span>
+                  <span className="tabular-nums text-ink-600">
+                    {sub.itemCount} items · {sub.totalQuantity} units · {formatINR(sub.cartValuePaise)}
+                  </span>
+                </div>
+                {ch ? (
+                  <ul className="mt-1.5 space-y-0.5 text-ink-600">
+                    {ch.added.map((c, i) => <li key={`a${i}`} className="text-success">+ Added {label(c)} × {c.quantity}</li>)}
+                    {ch.removed.map((c, i) => <li key={`r${i}`} className="text-danger">− Removed {label(c)} × {c.quantity}</li>)}
+                    {ch.quantityChanged.map((c, i) => <li key={`q${i}`}>~ {label(c)}: {c.from} → {c.to}</li>)}
+                    {!ch.added.length && !ch.removed.length && !ch.quantityChanged.length && <li className="text-ink-400">No product changes (details or prices only)</li>}
+                  </ul>
+                ) : (
+                  <p className="mt-1.5 text-ink-500">{items.map((i) => `${label({ ...i })} × ${i.quantity}`).join(' · ')}</p>
+                )}
+              </li>
+            );
+          })}
+        </ol>
       </Panel>
     </div>
   );

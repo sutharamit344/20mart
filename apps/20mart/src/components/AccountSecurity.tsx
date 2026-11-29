@@ -174,6 +174,7 @@ export function DeleteAccount() {
         <div className="space-y-3 text-sm text-ink-700">
           <ul className="list-disc space-y-1 pl-5 text-xs">
             <li>Your name, email, mobile number, addresses, wishlist, cart, coupons and notifications are deleted.</li>
+            <li>Any pre-launch shopping list made with this account or its mobile number loses your personal details, and its launch coupon is cancelled.</li>
             <li>You are signed out everywhere and cannot sign in to this account again.</li>
             <li>Past orders and payments are kept, as required for invoices and tax records.</li>
             <li>You can create a new account later with the same Google account or mobile number.</li>
