@@ -225,6 +225,17 @@ describe('launch-reward coupon at checkout', () => {
     expect(await codeOf(applyCouponToCart(linked.id, { code: r.coupon!.code }))).toBe('OK');
   });
 
+  it('a coupon held by an unpaid order reveals nothing to others, and its owner sees it as in use', async () => {
+    const r = await activate((await register('+919855100001')).id);
+    const owner = await customer('+919855100001');
+    await orderWith(owner.id, r.coupon!.code); // COD order holds it (usedCount 1)
+    const stranger = await customer('+919855100099');
+    await addItem({ userId: stranger.id }, { productId: product.id, quantity: 2 });
+    // Not "usage limit reached": exactly like an unknown code.
+    expect(await codeOf(applyCouponToCart(stranger.id, { code: r.coupon!.code }))).toBe('COUPON_INVALID:NOT_FOUND');
+    expect(await managePrelaunch({ id: owner.id, phoneNumber: '+919855100001' }, {}, deps)).toMatchObject({ reward: { status: 'ACTIVATED', inUse: true, coupon: null } });
+  });
+
   it('never works while pre-launch mode is on', async () => {
     const r = await activate((await register('+919866000001')).id);
     const owner = await customer('+919866000001');

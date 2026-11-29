@@ -268,7 +268,7 @@ export const prelaunchManageInput = z.object({
 const ownRegistrationSelect = {
   id: true, fullName: true, phoneNumber: true, pincode: true, locality: true, itemCount: true, totalQuantity: true,
   cartValuePaise: true, submitCount: true, lastSubmittedAt: true, marketingConsent: true,
-  reward: { select: { amountPaise: true, status: true, expiresAt: true, coupon: { select: { code: true, minOrderValuePaise: true } } } },
+  reward: { select: { amountPaise: true, status: true, expiresAt: true, orderId: true, coupon: { select: { code: true, minOrderValuePaise: true } } } },
 } satisfies Prisma.PrelaunchRegistrationSelect;
 
 /**
@@ -311,8 +311,10 @@ export async function managePrelaunch(customer: Pick<CurrentCustomer, 'id' | 'ph
     reward: reward && {
       amountPaise: reward.amountPaise,
       status: reward.status,
+      /** Applied to an order that is not paid yet (the code cannot be used elsewhere meanwhile). */
+      inUse: reward.status === 'ACTIVATED' && !!reward.orderId,
       // The personal code is shown only to its verified owner, and only while usable.
-      coupon: reward.status === 'ACTIVATED' && reward.coupon ? { code: reward.coupon.code, minOrderPaise: reward.coupon.minOrderValuePaise, expiresAt: reward.expiresAt } : null,
+      coupon: reward.status === 'ACTIVATED' && !reward.orderId && reward.coupon ? { code: reward.coupon.code, minOrderPaise: reward.coupon.minOrderValuePaise, expiresAt: reward.expiresAt } : null,
     },
   };
 }

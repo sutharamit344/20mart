@@ -19,7 +19,7 @@ interface Registration {
   submitCount: number;
   lastSubmittedAt: string;
   marketingConsent: boolean;
-  reward: { amountPaise: number; status: string; coupon: { code: string; minOrderPaise: number; expiresAt: string | null } | null } | null;
+  reward: { amountPaise: number; status: string; inUse?: boolean; coupon: { code: string; minOrderPaise: number; expiresAt: string | null } | null } | null;
 }
 type Status = Registration | { registered: false; erased?: boolean };
 type Action = 'status' | 'withdraw_consent' | 'give_consent' | 'erase';
@@ -108,6 +108,8 @@ export function PrelaunchManage({ embedded = false }: { embedded?: boolean }) {
                 ? 'Not available'
                 : status.reward.status === 'RESERVED'
                   ? `₹${status.reward.amountPaise / 100} reserved`
+                  : status.reward.inUse
+                    ? 'Applied to your current order (used once the order is paid)'
                   : status.reward.status === 'ACTIVATED' && status.reward.coupon
                     ? (
                         <span>

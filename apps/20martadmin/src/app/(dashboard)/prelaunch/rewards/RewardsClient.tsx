@@ -125,6 +125,7 @@ export function RewardRowActions({ id, status, canManage, inUse }: { id: string;
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<Preview | null>(null);
   if (!canManage || (status !== 'RESERVED' && status !== 'ACTIVATED')) return null;
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
@@ -137,8 +138,37 @@ export function RewardRowActions({ id, status, canManage, inUse }: { id: string;
     } finally {
       setBusy(false);
       setCancelling(false);
+      setPreview(null);
     }
   };
+  if (preview) {
+    return (
+      <div className="ml-auto flex w-64 flex-col items-end gap-1.5 whitespace-normal text-right text-2xs">
+        {preview.eligible ? (
+          <p className="text-ink-600">
+            Create a {formatINR(preview.coupon.discountPaise)} coupon, min order {formatINR(preview.coupon.minOrderPaise)}, valid {preview.coupon.validityDays} days?
+          </p>
+        ) : (
+          <p className="text-danger">Not eligible: {preview.outsideArea ? 'PIN code is not an approved launch area.' : 'no longer reserved or erased.'}</p>
+        )}
+        <div className="flex gap-1.5">
+          {preview.eligible > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy}
+              onClick={() => run(() => api('/api/admin/prelaunch/rewards/activate', { method: 'POST', body: { scope: { mode: 'reward', rewardId: id } } }), 'Reward activated')}
+            >
+              Confirm activation
+            </Button>
+          )}
+          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setPreview(null)}>
+            Close
+          </Button>
+        </div>
+      </div>
+    );
+  }
   if (cancelling) {
     return (
       <div className="flex min-w-[260px] items-center gap-1.5">
@@ -155,8 +185,22 @@ export function RewardRowActions({ id, status, canManage, inUse }: { id: string;
   return (
     <div className="flex gap-1.5">
       {status === 'RESERVED' && (
-        <Button type="button" size="sm" disabled={busy} onClick={() => run(() => api('/api/admin/prelaunch/rewards/activate', { method: 'POST', body: { scope: { mode: 'reward', rewardId: id } } }), 'Reward activated')}>
-          Activate
+        <Button
+          type="button"
+          size="sm"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              setPreview(await api<Preview>('/api/admin/prelaunch/rewards/preview', { method: 'POST', body: { mode: 'reward', rewardId: id } }));
+            } catch (e) {
+              showToast(errMsg(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Activate…
         </Button>
       )}
       <Button type="button" size="sm" variant="ghost" disabled={busy || inUse} title={inUse ? 'Coupon is applied to an order' : undefined} onClick={() => setCancelling(true)}>
@@ -189,6 +233,8 @@ export function RewardSettingsForm({ initial, canEdit }: { initial: Settings; ca
     const discountPaise = parseRupeesToPaise(money.discountPaise || '0');
     const minOrderPaise = parseRupeesToPaise(money.minOrderPaise || '0');
     if (discountPaise === null || minOrderPaise === null) return showToast('Enter valid rupee amounts');
+    const badPins = parsePins(pins).filter((x) => !/^[1-9]\d{5}$/.test(x));
+    if (badPins.length) return showToast(`Invalid PIN code(s): ${badPins.join(', ')}. Use 6 digits, not starting with 0.`);
     setBusy(true);
     try {
       await api('/api/admin/prelaunch/rewards/settings', { method: 'PUT', body: { ...s, discountPaise, minOrderPaise, eligiblePincodes: parsePins(pins) } });

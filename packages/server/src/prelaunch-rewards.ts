@@ -68,6 +68,7 @@ export async function listRewardsAdmin(raw: unknown) {
         { registration: { fullName: { contains: q.q, mode: 'insensitive' } } },
         { registration: { locality: { contains: q.q, mode: 'insensitive' } } },
         { coupon: { code: { contains: q.q.toUpperCase() } } },
+        ...(PINCODE_REGEX.test(q.q) ? [{ registration: { pincode: q.q } }] : []),
         ...(digits.length >= 4 ? [{ registration: { phoneNumber: { contains: digits.slice(-10) } } }] : []),
       ],
     });

@@ -13,7 +13,7 @@
 import { prisma, Prisma, type Coupon } from '@20mart/database';
 import { formatPaise, type AppliedCoupon, type CartLine } from '@20mart/shared';
 import { AppError } from './errors';
-import { checkLaunchRewardCoupon, linkRewardToOrder, releaseRewardForOrder } from './prelaunch-reward-rules';
+import { checkLaunchRewardCoupon, launchRewardOwnership, linkRewardToOrder, releaseRewardForOrder } from './prelaunch-reward-rules';
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -84,6 +84,9 @@ export async function evaluateCoupon(
   ctx: { pincode?: string | null } = {}
 ): Promise<CouponEvaluation> {
   if (!coupon) return fail(null, 'NOT_FOUND', 'This coupon code is not valid');
+  // Personal launch-reward coupon: someone else's code must look exactly like an unknown code (anti-enumeration).
+  const ownership = await launchRewardOwnership(coupon.id, userId, db);
+  if (ownership === 'NOT_OWNER') return fail(null, 'NOT_FOUND', 'This coupon code is not valid');
   if (!coupon.isActive) return fail(coupon, 'INACTIVE', 'This coupon is not active');
   if (coupon.startsAt > now) return fail(coupon, 'NOT_STARTED', 'This coupon is not active yet');
   if (coupon.endsAt && coupon.endsAt <= now) return fail(coupon, 'EXPIRED', 'This coupon has expired');
@@ -91,8 +94,7 @@ export async function evaluateCoupon(
   // Personal pre-launch launch-reward coupon: owner / first order / area / pre-launch checks replace the grant.
   const launch = await checkLaunchRewardCoupon(coupon.id, userId, ctx, db);
   if (!launch.ok) return fail(launch.reason === 'NOT_FOUND' ? null : coupon, launch.reason, launch.message);
-  const isLaunchReward = await isLaunchRewardCoupon(coupon.id, db);
-  if (coupon.requiresGrant && !isLaunchReward) {
+  if (coupon.requiresGrant && ownership === 'NOT_LAUNCH') {
     const grant = await db.couponGrant.findUnique({ where: { couponId_userId: { couponId: coupon.id, userId } }, select: { id: true } });
     if (!grant) return fail(coupon, 'NOT_ISSUED', 'This coupon is not available on your account');
   }
@@ -168,6 +170,3 @@ export async function reverseRedemption(tx: Prisma.TransactionClient, orderId: s
   return true;
 }
 
-async function isLaunchRewardCoupon(couponId: string, db: Db) {
-  return !!(await db.prelaunchReward.findUnique({ where: { couponId }, select: { id: true } }));
-}

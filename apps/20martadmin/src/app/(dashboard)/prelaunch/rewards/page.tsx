@@ -30,7 +30,7 @@ export default async function LaunchRewardsPage(props: { searchParams: Promise<R
       />
       {canManage && <BulkActivation />}
       <FilterBar
-        placeholder="Name, area, coupon or mobile…"
+        placeholder="Name, area, PIN code, coupon or mobile…"
         selects={[{ name: 'status', label: 'Any status', options: STATUSES.map((s) => ({ value: s, label: s.charAt(0) + s.slice(1).toLowerCase() })) }]}
       />
       <Panel>

@@ -87,6 +87,24 @@ const FAILED_ORDER_STATES = ['CANCELLED', 'FAILED'] as const;
 export type LaunchRewardCheck = { ok: true } | { ok: false; reason: 'NOT_FOUND' | 'INACTIVE' | 'NOT_ELIGIBLE'; message: string };
 
 /**
+ * Is this a launch-reward coupon, and does it belong to this customer (linked account or same verified
+ * mobile on a non-erased registration)? Checked FIRST by the coupon engine, so a non-owner learns nothing
+ * about the code (not even that it is used, expired or inactive).
+ */
+export async function launchRewardOwnership(couponId: string, userId: string, db: Db = prisma): Promise<'NOT_LAUNCH' | 'OWNER' | 'NOT_OWNER'> {
+  const reward = await db.prelaunchReward.findUnique({
+    where: { couponId },
+    select: { registration: { select: { userId: true, phoneNumber: true, anonymisedAt: true } } },
+  });
+  if (!reward) return 'NOT_LAUNCH';
+  const reg = reward.registration;
+  if (reg.anonymisedAt) return 'NOT_OWNER';
+  if (reg.userId === userId) return 'OWNER';
+  const user = await db.user.findUnique({ where: { id: userId }, select: { phoneNumber: true } });
+  return !!reg.phoneNumber && !!user?.phoneNumber && user.phoneNumber === reg.phoneNumber ? 'OWNER' : 'NOT_OWNER';
+}
+
+/**
  * Extra checks for a personal launch-reward coupon (called by the coupon engine, also inside the
  * order transaction). Ownership failures answer exactly like an unknown code, so a valid code cannot
  * be confirmed by someone else (anti-enumeration).
