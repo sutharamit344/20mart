@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Logo } from '@20mart/ui';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { Loader2, AlertCircle, ArrowLeft } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { phoneSignInEnabled } from '../lib/phoneAuth';
 import { PhoneSignIn, type PhoneStep } from './PhoneSignIn';
@@ -55,7 +55,12 @@ export function AuthPanel() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-14 flex items-center justify-center">
+    <div className="mx-auto flex min-h-[100dvh] max-w-7xl flex-col items-center justify-center gap-3 px-4 py-8 sm:px-6">
+      <div className="w-full max-w-md">
+        <a href="/" className="inline-flex items-center gap-1 rounded-md text-xs font-semibold text-ink-600 hover:text-brand-green focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40">
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Back to shopping
+        </a>
+      </div>
       <div className="w-full max-w-md rounded-2xl border border-line-subtle bg-surface p-4 sm:p-8 shadow-card space-y-5">
         <div className="text-center space-y-2">
           <div className="flex justify-center mb-2">

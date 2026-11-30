@@ -7,6 +7,7 @@ import { LocationProvider } from '../lib/location';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import { MobileBottomNav } from '../components/MobileBottomNav';
+import { SiteChrome } from '../components/SiteChrome';
 import { getHeaderCategories } from '../lib/catalog';
 import { DEFAULT_DESCRIPTION, DEFAULT_OG_IMAGE, SITE_NAME, siteOrigin } from '../lib/seo';
 import { ConsentBanner } from '../components/ConsentBanner';
@@ -74,13 +75,19 @@ export default async function RootLayout({
   const categories = await getHeaderCategories();
   return (
     <html lang="en" className={`${inter.variable} ${poppins.variable}`}>
-      <body className="min-h-screen flex flex-col bg-surface-page text-ink antialiased pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0 overflow-x-clip font-sans">
+      <body className="min-h-screen flex flex-col bg-surface-page text-ink antialiased overflow-x-clip font-sans">
         <StoreProvider>
           <LocationProvider>
-            <Header categories={categories} />
+            <SiteChrome>
+              <Header categories={categories} />
+            </SiteChrome>
             <main className="flex-1">{children}</main>
-            <Footer categories={categories} />
-            <MobileBottomNav />
+            <SiteChrome>
+              <Footer categories={categories} />
+              <MobileBottomNav />
+              {/* Space for the fixed mobile bottom navigation (was body padding; absent on focused pages). */}
+              <div aria-hidden className="h-[calc(3.5rem+env(safe-area-inset-bottom))] shrink-0 md:hidden" />
+            </SiteChrome>
             <ConsentBanner />
             <AppOpened />
           </LocationProvider>
