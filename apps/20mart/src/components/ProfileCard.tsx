@@ -152,9 +152,8 @@ export function ProfileCard() {
                 id="profile-mobile"
                 type="tel"
                 inputMode="numeric"
-                maxLength={10}
                 value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(-10))}
                 placeholder="10-digit mobile number"
                 className="h-11 w-full rounded-xl border border-line bg-surface pl-12 pr-3 text-sm font-semibold text-ink focus:border-brand-orange focus:outline-none"
               />

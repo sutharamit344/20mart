@@ -197,8 +197,7 @@ export function PhoneSignIn({
               autoComplete="tel-national"
               placeholder="98765 43210"
               value={number}
-              maxLength={12}
-              onChange={(e) => setNumber(e.target.value.replace(/[^\d ]/g, ''))}
+              onChange={(e) => setNumber(e.target.value.replace(/\D/g, '').slice(-10))}
               onBlur={() => setTouched(true)}
               disabled={sending}
               aria-invalid={!!validation}
