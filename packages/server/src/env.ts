@@ -4,6 +4,10 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.string().min(1),
   AUTH_SECRET: z.string().min(32, 'AUTH_SECRET must be at least 32 characters'),
+  /** Dedicated key for pre-launch phone hashes (see prelaunch-privacy.ts). Optional; falls back to AUTH_SECRET. */
+  PRELAUNCH_PHONE_HASH_SECRET: z.union([z.literal(''), z.string().min(32, 'PRELAUNCH_PHONE_HASH_SECRET must be at least 32 characters')]).optional().default(''),
+  /** Comma-separated older phone-hash keys still accepted for lookups during a rotation. */
+  PRELAUNCH_PHONE_HASH_SECRET_PREVIOUS: z.string().optional().default(''),
   APP_URL: z.string().url(),
   ADMIN_APP_URL: z.string().url(),
   GOOGLE_CLIENT_ID: z.string().optional().default(''),

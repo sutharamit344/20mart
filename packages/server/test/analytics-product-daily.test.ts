@@ -25,6 +25,7 @@ import {
   PRODUCT_DAILY_JOB,
   replayStockDay,
   runProductDailyAggregation,
+  settleAnalytics,
 } from '../src/tracking';
 import { createCustomer, makeSellable, resetDb, setupDelivery, testWarehouse, VALID_ADDRESS } from './helpers';
 
@@ -64,6 +65,9 @@ async function order(productId: string, qty: number, at: Date, patch: Record<str
   await addItem({ userId: c.user.id }, { productId, quantity: qty });
   const r = await placeOrder(c.user.id, { addressId: address.id, paymentMethod: 'CASH_ON_DELIVERY', idempotencyKey: randomUUID() });
   const o = await prisma.order.update({ where: { orderNumber: r.orderNumber }, data: { createdAt: at, ...patch } });
+  // Checkout records its operational events (cart add, order placed) after responding. Wait for them, so
+  // tests that snapshot AnalyticsEvent counts never race those deferred writes (they used to on a busy machine).
+  await settleAnalytics();
   return o;
 }
 

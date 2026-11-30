@@ -59,6 +59,7 @@ export default async function AdminOrderPage(props: { params: Promise<{ id: stri
             </ul>
             <dl className="space-y-1 border-t border-line-subtle px-4 py-2.5 text-xs">
               <div className="flex justify-between"><dt className="text-ink-500">Subtotal</dt><dd>{formatINR(o.subtotalPaise)}</dd></div>
+              {o.discountPaise > 0 && <div className="flex justify-between"><dt className="text-ink-500">Coupon{o.couponCode ? ` ${o.couponCode}` : ''}</dt><dd className="text-success">−{formatINR(o.discountPaise)}</dd></div>}
               <div className="flex justify-between"><dt className="text-ink-500">Delivery</dt><dd>{o.deliveryChargePaise ? formatINR(o.deliveryChargePaise) : 'Free'}</dd></div>
               <div className="flex justify-between text-sm font-extrabold text-ink"><dt>Total</dt><dd>{formatINR(o.totalPaise)}</dd></div>
             </dl>

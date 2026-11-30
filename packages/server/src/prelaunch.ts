@@ -1,6 +1,6 @@
 import { prisma, Prisma } from '@20mart/database';
 import { z } from 'zod';
-import { anonymiseRegistration, countPurgeEligible, hashPhone, PRELAUNCH_RETENTION_MONTHS, purgeEligibleWhere } from './prelaunch-privacy';
+import { anonymiseRegistration, countPurgeEligible, hashPhone, phoneHashCandidates, PRELAUNCH_RETENTION_MONTHS, purgeEligibleWhere } from './prelaunch-privacy';
 import { audit } from './audit';
 import type { AdminContext } from './auth/admin';
 import { logger } from './observability';
@@ -191,7 +191,8 @@ export async function registerPrelaunch(
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'prelaunch:' + phoneNumber}))`;
     // The hash also finds a registration whose personal data was erased: same row, no second reward.
     const existing = await tx.prelaunchRegistration.findFirst({
-      where: { OR: [{ phoneHash }, { phoneNumber }] },
+      // Any accepted key (current or older): the same person after erasure or a key rotation.
+      where: { OR: [{ phoneHash: { in: phoneHashCandidates(phoneNumber) } }, { phoneNumber }] },
       select: { id: true, marketingConsent: true, marketingConsentAt: true },
     });
     const consent = input.marketingConsent
@@ -280,11 +281,11 @@ export async function managePrelaunch(customer: Pick<CurrentCustomer, 'id' | 'ph
   const or: Prisma.PrelaunchRegistrationWhereInput[] = [];
   if (customer) {
     or.push({ userId: customer.id });
-    if (customer.phoneNumber) or.push({ phoneNumber: customer.phoneNumber }, { phoneHash: hashPhone(customer.phoneNumber) });
+    if (customer.phoneNumber) or.push({ phoneNumber: customer.phoneNumber }, { phoneHash: { in: phoneHashCandidates(customer.phoneNumber) } });
   }
   if (input.idToken) {
     const phone = (await deps.verifyPhone(input.idToken)).phoneNumber;
-    or.push({ phoneNumber: phone }, { phoneHash: hashPhone(phone) });
+    or.push({ phoneNumber: phone }, { phoneHash: { in: phoneHashCandidates(phone) } });
   }
   if (!or.length) throw new AppError(401, 'PHONE_NOT_VERIFIED', 'Please verify your mobile number with an OTP');
   const reg = await prisma.prelaunchRegistration.findFirst({ where: { OR: or, anonymisedAt: null }, orderBy: { lastSubmittedAt: 'desc' }, select: ownRegistrationSelect });

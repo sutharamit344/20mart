@@ -22,10 +22,30 @@ export const PRELAUNCH_RETENTION_MONTHS = 12;
 export type PrelaunchAnonymiseReason = 'account_deleted' | 'customer_request' | 'admin_request' | 'retention_expired';
 
 /**
- * Keyed one-way hash of a mobile number, so the 10-digit space cannot be brute-forced from a database
- * copy alone. Rotating AUTH_SECRET resets the "no second reward" protection for already-erased rows.
+ * Keyed one-way hash of a mobile number (HMAC-SHA256), so the 10-digit space cannot be brute-forced from a
+ * database copy alone. It is what keeps "one reward per number" working after personal data is erased.
+ *
+ * Key: PRELAUNCH_PHONE_HASH_SECRET, a dedicated secret that must never be rotated casually — it is NOT
+ * the session secret, so rotating AUTH_SECRET (e.g. after a leak) no longer changes these hashes. When it
+ * must change, move the old value to PRELAUNCH_PHONE_HASH_SECRET_PREVIOUS: lookups accept every listed key,
+ * and a number found under an old key is re-hashed with the current key on its next save.
+ * Fallback: without a dedicated secret, AUTH_SECRET is used (the behaviour before this setting existed),
+ * and it stays an accepted lookup key after a dedicated secret is introduced, so nothing is lost.
  */
-export const hashPhone = (e164: string) => createHmac('sha256', env().AUTH_SECRET).update(`prelaunch-phone:${e164}`).digest('hex');
+export const hmacPhone = (secret: string, e164: string) => createHmac('sha256', secret).update(`prelaunch-phone:${e164}`).digest('hex');
+
+/** Keys in priority order: [current (used for new hashes), ...accepted older keys]. */
+export function phoneHashKeys(e = env()): string[] {
+  const current = e.PRELAUNCH_PHONE_HASH_SECRET || e.AUTH_SECRET;
+  const previous = (e.PRELAUNCH_PHONE_HASH_SECRET_PREVIOUS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return [...new Set([current, ...previous, e.AUTH_SECRET])];
+}
+
+/** Hash for storing: always the current key. */
+export const hashPhone = (e164: string) => hmacPhone(phoneHashKeys()[0], e164);
+
+/** Every hash this number may have been stored under (current and accepted older keys), for lookups. */
+export const phoneHashCandidates = (e164: string) => phoneHashKeys().map((k) => hmacPhone(k, e164));
 
 /** Remove personal data from one registration; demand data stays. Returns false if already anonymised. */
 export async function anonymiseRegistration(tx: Tx, id: string, reason: PrelaunchAnonymiseReason, now = new Date()): Promise<boolean> {
@@ -34,7 +54,8 @@ export async function anonymiseRegistration(tx: Tx, id: string, reason: Prelaunc
   await tx.prelaunchRegistration.update({
     where: { id },
     data: {
-      phoneHash: reg.phoneHash ?? (reg.phoneNumber ? hashPhone(reg.phoneNumber) : null),
+      // Keep (or upgrade to the current key) the hash that blocks a second reward for this number.
+      phoneHash: reg.phoneNumber ? hashPhone(reg.phoneNumber) : reg.phoneHash,
       phoneNumber: null,
       fullName: null,
       locality: null,
@@ -54,7 +75,7 @@ export async function anonymiseRegistration(tx: Tx, id: string, reason: Prelaunc
 /** Account deletion: anonymise registrations linked to the account or made with its verified number. */
 export async function anonymisePrelaunchForUser(tx: Tx, userId: string, phoneNumber: string | null) {
   const or: Prisma.PrelaunchRegistrationWhereInput[] = [{ userId }];
-  if (phoneNumber) or.push({ phoneNumber }, { phoneHash: hashPhone(phoneNumber) });
+  if (phoneNumber) or.push({ phoneNumber }, { phoneHash: { in: phoneHashCandidates(phoneNumber) } });
   const regs = await tx.prelaunchRegistration.findMany({ where: { OR: or, anonymisedAt: null }, select: { id: true } });
   for (const r of regs) await anonymiseRegistration(tx, r.id, 'account_deleted');
   return regs.length;
