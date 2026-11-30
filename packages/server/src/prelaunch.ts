@@ -9,6 +9,7 @@ import { AppError, notFound } from './errors';
 import { getStoreSettings, PINCODE_REGEX } from './settings';
 import { verifyFirebasePhoneToken, type VerifiedPhoneIdentity } from './auth/phone';
 import type { CurrentCustomer } from './auth/customer';
+import { istDay, trackServerEvents, type AnalyticsCaller } from './tracking/events';
 
 /**
  * Pre-launch shopping-interest registrations (Phase 1).
@@ -67,6 +68,7 @@ export const prelaunchRegisterInput = z.object({
       utmSource: slugish(64),
       utmMedium: slugish(64),
       utmCampaign: slugish(64),
+      utmContent: slugish(64),
       campaignSlug: slugish(80),
       landingPath: z
         .string()
@@ -215,6 +217,7 @@ export async function registerPrelaunch(
             utmSource: a.utmSource ?? null,
             utmMedium: a.utmMedium ?? null,
             utmCampaign: a.utmCampaign ?? null,
+            utmContent: a.utmContent ?? null,
             landingPath: a.landingPath ?? null,
             referrerHost: a.referrerHost ?? null,
             campaignId,
@@ -228,6 +231,7 @@ export async function registerPrelaunch(
         registrationId: reg.id,
         sequence: reg.submitCount,
         submittedAt: now,
+        cartId,
         itemCount: summary.itemCount,
         totalQuantity: summary.totalQuantity,
         cartValuePaise,
@@ -256,6 +260,24 @@ export async function registerPrelaunch(
     reward: result.reward,
     marketingConsent: result.reg.marketingConsent,
   };
+}
+
+/**
+ * Funnel stage "pre-launch form opened": the customer opened /prelaunch with a non-empty cart while
+ * pre-launch mode is on. Recorded by the server (never trusted from the browser), once per cart per
+ * IST day (stable event id), separate from the real CHECKOUT_STARTED so sales analytics are unaffected.
+ */
+export async function trackPrelaunchStarted(owner: CartOwner | null, analytics: AnalyticsCaller = null) {
+  if (!owner || !(await getStoreSettings()).prelaunchMode) return { tracked: false };
+  const cartId = await findCartId(owner);
+  if (!cartId) return { tracked: false };
+  const lines = await prisma.cartItem.aggregate({ where: { cartId }, _count: { _all: true }, _sum: { quantity: true } });
+  if (!lines._count._all) return { tracked: false };
+  const day = istDay();
+  trackServerEvents(analytics, () => [
+    { name: 'PRELAUNCH_STARTED', cartId, quantity: lines._sum.quantity ?? 0, metadata: { lines: lines._count._all }, dedupeKey: `${cartId}:${day}` },
+  ]);
+  return { tracked: true };
 }
 
 /* ─────────────────────────── Customer self-service ─────────────────────────── */

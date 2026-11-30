@@ -54,3 +54,4 @@ export * from './prelaunch';
 export * from './prelaunch-privacy';
 export * from './prelaunch-rewards';
 export * from './prelaunch-reward-rules';
+export * from './prelaunch-analytics';

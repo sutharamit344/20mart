@@ -1271,6 +1271,7 @@ model PrelaunchRegistration {
   utmSource                   String?
   utmMedium                   String?
   utmCampaign                 String?
+  utmContent                  String?
   referrerHost                String?
   landingPath                 String?
   campaignId                  String?
@@ -1400,9 +1401,30 @@ model PrelaunchSubmission {
   items          Json
   /// Changes since the previous submission: {added: [...], removed: [...], quantityChanged: [...]}; null for the first.
   changes        Json?
+  /// Cart the list was submitted from (funnel: add-to-cart → submission). Null for rows before Phase 3.
+  cartId         String?
 
   @@unique([registrationId, sequence])
   @@index([submittedAt])
+}
+
+/// Admin-entered marketing spend, used only for cost per unique pre-launch registration. Never revenue.
+model MarketingSpend {
+  id          String   @id @default(uuid())
+  /// Matches PrelaunchRegistration.utmSource (lower-case), e.g. "instagram".
+  utmSource   String
+  /// Matches PrelaunchRegistration.utmCampaign; null = all campaigns of the source.
+  utmCampaign String?
+  amountPaise Int
+  startDate   DateTime @db.Date
+  endDate     DateTime @db.Date
+  note        String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([utmSource, utmCampaign])
+  @@index([startDate, endDate])
 }
 
 // ─────────────────────── P4: Procurement ───────────────────────
@@ -1546,6 +1568,8 @@ enum AnalyticsEventName {
   ORDER_CANCELLED
   /// A refund confirmed by the payment provider. Not a physical product return.
   REFUND_PROCESSED
+  /// Pre-launch: the shopping-list form was opened with a non-empty cart (once per cart per IST day).
+  PRELAUNCH_STARTED
 }
 
 /// BEHAVIORAL = optional, consent-only browsing signals. OPERATIONAL = server-recorded commerce signals.

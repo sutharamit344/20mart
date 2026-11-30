@@ -30,6 +30,7 @@ export const SERVER_EVENT_NAMES = [
   'COUPON_APPLIED',
   'ORDER_CANCELLED',
   'REFUND_PROCESSED',
+  'PRELAUNCH_STARTED',
 ] as const;
 export type ServerEventName = (typeof SERVER_EVENT_NAMES)[number];
 

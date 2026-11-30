@@ -1,10 +1,11 @@
 import Link from 'next/link';
 
 /** Sub-navigation inside Analytics (server-safe). */
-export function AnalyticsTabs({ active }: { active: 'overview' | 'products' }) {
+export function AnalyticsTabs({ active }: { active: 'overview' | 'products' | 'prelaunch' }) {
   const tabs = [
     { key: 'overview', href: '/analytics', label: 'Overview' },
     { key: 'products', href: '/analytics/products', label: 'Product demand' },
+    { key: 'prelaunch', href: '/analytics/prelaunch', label: 'Pre-launch demand' },
   ] as const;
   return (
     <nav aria-label="Analytics sections" className="flex gap-1 border-b border-line">

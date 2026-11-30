@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Breadcrumb } from '@20mart/ui';
 import { formatPaise } from '@20mart/shared';
@@ -32,6 +32,14 @@ const maskE164 = (e164: string) => `${e164.slice(0, 3)} ••••• ${e164.s
 
 export default function PrelaunchPage() {
   const { cart, cartReady, user, authStatus, refreshCart } = useStore();
+  // Funnel signal (server-recorded, deduplicated per cart per day): the form was opened with items.
+  const startedSent = useRef(false);
+  const hasLines = cartReady && cart.lines.length > 0;
+  useEffect(() => {
+    if (!hasLines || startedSent.current) return;
+    startedSent.current = true;
+    void fetch('/api/prelaunch/started', { method: 'POST', credentials: 'same-origin' }).catch(() => undefined);
+  }, [hasLines]);
   const [form, setForm] = useState<Record<Field, string>>({ fullName: '', pincode: '', locality: '' });
   const [nameTouched, setNameTouched] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
