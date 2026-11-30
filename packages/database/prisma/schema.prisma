@@ -1570,6 +1570,8 @@ enum AnalyticsEventName {
   REFUND_PROCESSED
   /// Pre-launch: the shopping-list form was opened with a non-empty cart (once per cart per IST day).
   PRELAUNCH_STARTED
+  /// A product card was at least half visible on screen (consent-only; once per product per page view).
+  PRODUCT_IMPRESSION
 }
 
 /// BEHAVIORAL = optional, consent-only browsing signals. OPERATIONAL = server-recorded commerce signals.

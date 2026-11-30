@@ -5,7 +5,7 @@ import { addItem, getCart, setQuantity } from '../src/cart';
 import { registerPrelaunch, trackPrelaunchStarted } from '../src/prelaunch';
 import { anonymiseRegistration } from '../src/prelaunch-privacy';
 import { activateRewards, cancelRewardAdmin } from '../src/prelaunch-rewards';
-import { createMarketingSpend, getPrelaunchAnalytics, PRELAUNCH_TARGET } from '../src/prelaunch-analytics';
+import { createMarketingSpend, getPrelaunchAnalytics } from '../src/prelaunch-analytics';
 import { settleAnalytics } from '../src/tracking';
 import { adminRequest, adminSession, ctxParams, makeSellable, resetDb, setupDelivery } from './helpers';
 
@@ -38,7 +38,7 @@ async function submit(phone: string, lines: [string, number][], opts: { pincode?
   const res = await registerPrelaunch(
     { guestToken: token! },
     null,
-    { fullName: 'Analytics Person', pincode: opts.pincode ?? PRELAUNCH_TARGET.pincode, locality: 'Gota', idToken: 'x'.repeat(30), expectedSubtotalPaise: subtotal, attribution: opts.attribution },
+    { fullName: 'Analytics Person', pincode: opts.pincode ?? '382481', locality: 'Gota', idToken: 'x'.repeat(30), expectedSubtotalPaise: subtotal, attribution: opts.attribution },
     { verifyPhone: async () => ({ phoneNumber: phone }) }
   );
   return { ...res, guestToken: token! };
@@ -63,7 +63,7 @@ describe('pre-launch analytics: customers, submissions and demand', () => {
     expect(r.products).toEqual([]);
     expect(r.target).toMatchObject({ current: 0, percent: 0, registrations: 100 });
     expect(r.campaigns).toEqual([]);
-    expect(r.funnel.stages.find((s) => s.key === 'impressions')!.value).toBeNull();
+    expect(r.funnel.stages.find((s) => s.key === 'impressions')!.value).toBe(0);
   });
 
   it('counts unique customers once, submissions every time, returning customers, and demand from the latest list', async () => {
@@ -212,8 +212,8 @@ describe('pre-launch analytics: funnel and rewards', () => {
     expect((await prisma.prelaunchSubmission.findFirstOrThrow()).cartId).not.toBeNull();
 
     const f = (await getPrelaunchAnalytics({})).funnel;
-    expect(Object.fromEntries(f.stages.map((s) => [s.key, s.value]))).toMatchObject({ impressions: null, views: 2, added: 2, opened: 1, submitted: 1, registrations: 1 });
-    expect(Object.fromEntries(f.conversions.map((x) => [`${x.from}>${x.to}`, x.percent]))).toEqual({ 'views>added': null, 'added>opened': null, 'opened>submitted': null });
+    expect(Object.fromEntries(f.stages.map((s) => [s.key, s.value]))).toMatchObject({ impressions: 0, views: 2, added: 2, opened: 1, submitted: 1, registrations: 1 });
+    expect(Object.fromEntries(f.conversions.map((x) => [`${x.from}>${x.to}`, x.percent]))).toEqual({ 'impressions>views': null, 'views>added': null, 'added>opened': null, 'opened>submitted': null });
   });
 
   it('with consented (identifiable) carts: conversion % between carts that added, opened and submitted', async () => {
@@ -226,7 +226,7 @@ describe('pre-launch analytics: funnel and rewards', () => {
     // As recorded for visitors who allowed analytics: cart 1 adds twice and opens the form; cart 2 only adds.
     await prisma.analyticsEvent.createMany({ data: [ev('CART_ITEM_ADDED', cart1), ev('CART_ITEM_ADDED', cart1), ev('CART_ITEM_ADDED', randomUUID()), ev('PRELAUNCH_STARTED', cart1)] });
     const f = (await getPrelaunchAnalytics({})).funnel;
-    expect(Object.fromEntries(f.conversions.map((x) => [`${x.from}>${x.to}`, x.percent]))).toEqual({ 'views>added': null, 'added>opened': 50, 'opened>submitted': 100 });
+    expect(Object.fromEntries(f.conversions.map((x) => [`${x.from}>${x.to}`, x.percent]))).toEqual({ 'impressions>views': null, 'views>added': null, 'added>opened': 50, 'opened>submitted': 100 });
   });
 
   it('never records the form-opened signal outside pre-launch mode or for an empty cart', async () => {

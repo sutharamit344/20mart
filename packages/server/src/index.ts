@@ -55,3 +55,4 @@ export * from './prelaunch-privacy';
 export * from './prelaunch-rewards';
 export * from './prelaunch-reward-rules';
 export * from './prelaunch-analytics';
+export * from './admin-settings';

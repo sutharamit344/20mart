@@ -359,7 +359,7 @@ export async function ingestClientEvents(raw: unknown, ctx: TrackingContext, now
   const rows: Prisma.AnalyticsEventCreateManyInput[] = [];
   let dropped = 0;
   for (const e of batch.events) {
-    const needsProduct = e.name === 'PRODUCT_VIEWED' || e.name === 'PRODUCT_UNAVAILABLE_VIEWED';
+    const needsProduct = e.name === 'PRODUCT_VIEWED' || e.name === 'PRODUCT_UNAVAILABLE_VIEWED' || e.name === 'PRODUCT_IMPRESSION';
     const product = e.productId ? productById.get(e.productId) : undefined;
     if ((needsProduct && !product) || (e.productId && !product)) {
       dropped++;

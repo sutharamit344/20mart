@@ -92,6 +92,8 @@ export interface SubmissionItem {
   variantId: string | null;
   productName: string;
   productSku: string;
+  /** Category at submission time (Phase 3.1+; older rows fall back to the product's current category). */
+  categoryId?: string | null;
   variantName: string | null;
   quantity: number;
   unitPricePaise: number;
@@ -169,6 +171,7 @@ export async function registerPrelaunch(
     variantId: l.variantId,
     productName: l.name,
     productSku: l.sku,
+    categoryId: l.categoryId,
     variantName: l.variantName,
     quantity: l.quantity,
     unitPricePaise: l.unitPricePaise,
@@ -240,7 +243,7 @@ export async function registerPrelaunch(
       },
     });
     await tx.prelaunchRegistrationItem.deleteMany({ where: { registrationId: reg.id } });
-    await tx.prelaunchRegistrationItem.createMany({ data: items.map((i) => ({ ...i, registrationId: reg.id })) });
+    await tx.prelaunchRegistrationItem.createMany({ data: items.map(({ categoryId: _c, ...i }) => ({ ...i, registrationId: reg.id })) });
     await tx.prelaunchReward.createMany({
       data: [{ registrationId: reg.id, phoneNumber, amountPaise: PRELAUNCH_REWARD_PAISE, termsVersion: PRELAUNCH_REWARD_TERMS }],
       skipDuplicates: true,

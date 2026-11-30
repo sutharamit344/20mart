@@ -3,7 +3,7 @@ import { getRewardSettings, listRewardsAdmin } from '@20mart/server';
 import { requireAdminPage } from '@20mart/server/next';
 import { AccessDenied, formatINR, PageHeader, Pagination, Panel, StatusBadge, Table, TableEmpty, TBody, Td, Th, THead } from '../../../../components/ui';
 import { FilterBar } from '../../../../components/FilterBar';
-import { BulkActivation, RewardRowActions, RewardSettingsForm } from './RewardsClient';
+import { BulkActivation, RewardRowActions } from './RewardsClient';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,7 +81,18 @@ export default async function LaunchRewardsPage(props: { searchParams: Promise<R
         </Table>
         <Pagination page={data.page} pageSize={data.pageSize} total={data.total} basePath="/prelaunch/rewards" params={searchParams} />
       </Panel>
-      <RewardSettingsForm initial={editable} canEdit={ctx.permissions.has('prelaunch.rewards.configure')} />
+      <Panel title="Launch-reward rules" bodyClassName="p-3 text-xs text-ink-600 sm:p-4">
+        <p>
+          {formatINR(editable.discountPaise)} off · minimum order {formatINR(editable.minOrderPaise)} · valid {editable.validityDays} days · approved PIN codes:{' '}
+          {editable.eligiblePincodes.length ? editable.eligiblePincodes.join(', ') : 'all serviceable'} · {editable.firstOrderOnly ? 'first order only' : 'any order'} · up to{' '}
+          {editable.maxBulkActivation} per bulk run.
+        </p>
+        {ctx.permissions.has('settings.view') && (
+          <Link href="/settings?tab=rewards" className="mt-1 inline-block font-semibold text-brand-orange-600 hover:underline">
+            Change in Settings →
+          </Link>
+        )}
+      </Panel>
     </div>
   );
 }

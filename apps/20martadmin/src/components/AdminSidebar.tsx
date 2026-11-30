@@ -26,6 +26,7 @@ import {
   Factory,
   ClipboardList,
   ListChecks,
+  SlidersHorizontal,
   Gift,
   PanelLeftClose,
   PanelLeftOpen,
@@ -131,6 +132,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       items: [
         { label: 'Access Management', href: '/access', icon: ShieldCheck, permission: 'users.view' },
         { label: 'Audit Logs', href: '/audit', icon: FileText, permission: 'audit.view' },
+        { label: 'Settings', href: '/settings', icon: SlidersHorizontal, permission: 'settings.view' },
       ],
     },
   ]

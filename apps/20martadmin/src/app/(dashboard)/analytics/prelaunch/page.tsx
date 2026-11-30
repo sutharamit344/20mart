@@ -27,6 +27,7 @@ export default async function PrelaunchDemandPage(props: { searchParams: Promise
   const k = r.kpis;
   const empty = k.uniqueCustomers === 0;
   const label = (v: string) => (v === NONE ? 'None / direct' : v);
+  const canSettings = ctx.permissions.has('settings.view');
 
   return (
     <div className="space-y-3 sm:space-y-4">
@@ -38,7 +39,7 @@ export default async function PrelaunchDemandPage(props: { searchParams: Promise
       <RangePicker range={r.range.range} from={r.range.fromDate} to={r.range.toDate} />
       <PrelaunchFilters
         options={{
-          pincodes: opts.pincodes.map((p) => ({ value: p, label: p === r.target.pincode ? `${p} (Gota)` : p })),
+          pincodes: opts.pincodes.map((p) => ({ value: p, label: r.target.pincodes.includes(p) ? `${p} (target area)` : p })),
           sources: opts.sources.map((s) => ({ value: s, label: label(s) })),
           campaigns: opts.campaigns.map((s) => ({ value: s, label: label(s) })),
           categories: opts.categories.map((c) => ({ value: c.id, label: c.name })),
@@ -63,7 +64,17 @@ export default async function PrelaunchDemandPage(props: { searchParams: Promise
         <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={r.target.percent} aria-label="Progress to launch target">
           <div className="h-full rounded-full bg-brand-green" style={{ width: `${r.target.percent}%` }} />
         </div>
-        <p className="mt-1 text-2xs text-ink-500">All time, PIN {r.target.pincode}; not affected by the filters above. One per verified mobile number.</p>
+        <p className="mt-1 text-2xs text-ink-500">
+          All time, PIN {r.target.pincodes.join(', ')}; not affected by the filters above. One per verified mobile number.
+          {canSettings ? (
+            <>
+              {' '}
+              <a href="/settings?tab=prelaunch" className="font-semibold text-brand-orange-600 hover:underline">
+                Change target
+              </a>
+            </>
+          ) : null}
+        </p>
       </section>
 
       <section aria-labelledby="kpi-h" className="space-y-2">
@@ -100,7 +111,7 @@ export default async function PrelaunchDemandPage(props: { searchParams: Promise
           <BarList
             valueLabel="Customers"
             empty="No registrations in this range"
-            points={r.pincodes.map((p) => ({ label: p.isTarget ? `${p.pincode} · Gota (target)` : p.pincode, value: p.customers, note: `${int(p.units)} units · ${formatINR(p.valuePaise)} intended` }))}
+            points={r.pincodes.map((p) => ({ label: p.isTarget ? `${p.pincode} · ${r.target.area} (target)` : p.pincode, value: p.customers, note: `${int(p.units)} units · ${formatINR(p.valuePaise)} intended` }))}
           />
         </Panel>
         <Panel title="Demand by category" bodyClassName="p-3">
@@ -202,7 +213,7 @@ export default async function PrelaunchDemandPage(props: { searchParams: Promise
               </li>
             );
           })}
-          <li className="text-ink-400">The funnel uses the date range only (events carry no PIN or campaign).</li>
+          <li className="text-ink-400">Filters: product/category apply to product events; PIN to events with a delivery PIN; source/campaign via the visitor&apos;s analytics session (consenting visitors). Submissions and registrations always use the registration&apos;s own data.</li>
         </ul>
       </Panel>
 
@@ -228,6 +239,9 @@ export default async function PrelaunchDemandPage(props: { searchParams: Promise
           <li>Product and category filters keep customers whose latest list contains that product or category.</li>
           <li>Attribution is the first campaign touch saved with the registration (UTM source, medium, campaign, content; landing page; referrer). Missing = None / direct.</li>
           <li>Customers who erased their details are still counted as anonymous demand; no names or mobile numbers are shown anywhere on this page.</li>
+          <li>Categories are taken from the list as submitted (lists saved before this was recorded use the product&apos;s current category).</li>
+          <li>Impressions: a product card at least half visible, once per product per page view, only for visitors who allowed analytics.</li>
+          <li>The launch target (area, PIN codes, goal) is set in Settings → Pre-launch.</li>
           <li>Dates are IST (Asia/Kolkata) calendar days.</li>
         </ul>
       </details>

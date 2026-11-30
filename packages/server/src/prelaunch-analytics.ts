@@ -5,6 +5,7 @@ import { audit } from './audit';
 import { badRequest, notFound } from './errors';
 import { resolveRange } from './analytics';
 import { PINCODE_REGEX } from './settings';
+import { getLaunchTarget } from './admin-settings';
 
 /**
  * Pre-launch demand analytics (Phase 3). Interest, not sales: nothing here reads orders, payments or
@@ -18,13 +19,13 @@ import { PINCODE_REGEX } from './settings';
  *  - Demand (products, units, cart value): each customer's LATEST list submitted within the range, so a
  *    customer who updates their list is counted once, with what they want now (history, not just the cart).
  *  - Attribution: first touch stored on the registration (UTM / referrer / landing page). Missing = "(none)".
- *  - Funnel: views = consenting visitors; adds = events (repeats included); form opens = carts per IST day;
+ *  - Category: the category recorded with the list at submission (Phase 3.1+), else the product's current one.
+ *  - Launch target (area, PIN codes, goal) comes from Admin Settings (BusinessConfigurations "prelaunch_target").
+ *  - Funnel: impressions and views = consenting visitors; adds = events (repeats included); form opens = carts per IST day;
  *    submissions = carts (from the registration's own data); registrations = customers. Event cart ids exist
  *    only for visitors who allowed analytics, so conversion % is computed among those identifiable carts.
  */
 
-/** Launch target: the single place these are defined. */
-export const PRELAUNCH_TARGET = { pincode: '382481', area: 'Gota, Ahmedabad', registrations: 100 } as const;
 export const NONE = '(none)';
 
 const slug = z.string().trim().max(80).optional().transform((v) => (v ? v.toLowerCase() : undefined));
@@ -53,7 +54,9 @@ function listConditions(f: Filters): Prisma.Sql[] {
   const c: Prisma.Sql[] = [];
   if (f.product) c.push(Prisma.sql`EXISTS (SELECT 1 FROM jsonb_array_elements(l."items") fi WHERE fi->>'productId' = ${f.product})`);
   if (f.category) {
-    c.push(Prisma.sql`EXISTS (SELECT 1 FROM jsonb_array_elements(l."items") fi JOIN "Product" fp ON fp."id" = fi->>'productId' WHERE fp."categoryId" = ${f.category})`);
+    c.push(
+      Prisma.sql`EXISTS (SELECT 1 FROM jsonb_array_elements(l."items") fi LEFT JOIN "Product" fp ON fp."id" = fi->>'productId' WHERE coalesce(fi->>'categoryId', fp."categoryId") = ${f.category})`
+    );
   }
   return c;
 }
@@ -119,7 +122,7 @@ export async function getPrelaunchAnalytics(raw: Record<string, unknown> = {}, n
       SELECT c."id" AS category_id, c."name" AS name, count(DISTINCT l."registrationId") AS customers, sum((i->>'quantity')::int) AS units
         FROM latest l CROSS JOIN LATERAL jsonb_array_elements(l."items") i
         LEFT JOIN "Product" p ON p."id" = i->>'productId'
-        LEFT JOIN "Category" c ON c."id" = p."categoryId"
+        LEFT JOIN "Category" c ON c."id" = coalesce(i->>'categoryId', p."categoryId")
        GROUP BY 1, 2 ORDER BY 4 DESC LIMIT 20`,
     prisma.$queryRaw<{ source: string | null; customers: bigint; submissions: bigint }[]>`
       WITH ${base}
@@ -140,10 +143,11 @@ export async function getPrelaunchAnalytics(raw: Record<string, unknown> = {}, n
   ]);
 
   const k = kpiRows[0] ?? {};
+  const launch = await getLaunchTarget();
   const [funnel, rewards, target, spend] = await Promise.all([
-    getFunnel(start, end),
+    getFunnel(start, end, f),
     getRewardBreakdown(f, start, end),
-    prisma.prelaunchRegistration.count({ where: { pincode: PRELAUNCH_TARGET.pincode } }),
+    prisma.prelaunchRegistration.count({ where: { pincode: { in: launch.targetPincodes } } }),
     spendInRange(start, end),
   ]);
 
@@ -162,7 +166,13 @@ export async function getPrelaunchAnalytics(raw: Record<string, unknown> = {}, n
   return {
     range,
     filters: f,
-    target: { ...PRELAUNCH_TARGET, current: target, percent: Math.min(100, Math.round((target / PRELAUNCH_TARGET.registrations) * 100)) },
+    target: {
+      area: launch.areaName,
+      pincodes: launch.targetPincodes,
+      registrations: launch.goalRegistrations,
+      current: target,
+      percent: Math.min(100, Math.round((target / launch.goalRegistrations) * 100)),
+    },
     kpis: {
       uniqueCustomers: num(k.customers),
       newCustomers: num(k.new_customers),
@@ -176,7 +186,7 @@ export async function getPrelaunchAnalytics(raw: Record<string, unknown> = {}, n
       rewardsActivated: rewards.activatedInRange,
     },
     series,
-    pincodes: pinRows.map((p) => ({ pincode: p.pincode, isTarget: p.pincode === PRELAUNCH_TARGET.pincode, customers: num(p.customers), units: num(p.units), valuePaise: num(p.value) })),
+    pincodes: pinRows.map((p) => ({ pincode: p.pincode, isTarget: launch.targetPincodes.includes(p.pincode), customers: num(p.customers), units: num(p.units), valuePaise: num(p.value) })),
     products: productRows.map((p) => ({ productId: p.product_id, name: p.name ?? 'Unknown product', customers: num(p.customers), units: num(p.units), valuePaise: num(p.value) })),
     categories: categoryRows.map((c) => ({ categoryId: c.category_id, name: c.name ?? 'Uncategorised', customers: num(c.customers), units: num(c.units) })),
     sources: sourceRows.map((s) => ({ source: s.source ?? NONE, customers: num(s.customers), submissions: num(s.submissions) })),
@@ -209,19 +219,45 @@ export type PrelaunchAnalytics = Awaited<ReturnType<typeof getPrelaunchAnalytics
  * Funnel for the range. Not filtered by PIN/campaign/product (events carry no registration data).
  * Product impressions are not tracked anywhere, so that stage is reported as unavailable.
  */
-export async function getFunnel(start: Date, end: Date) {
+export async function getFunnel(start: Date, end: Date, f: Filters = {}) {
   // Privacy rule of the event pipeline: an event's cartId is kept only when the visitor allowed analytics.
   // So cart-level joins are only possible for consenting visitors; totals use what is complete for everyone.
+  // Filters: product/category apply to product events; PIN to events that carry a delivery PIN; source and
+  // campaign through the visitor's analytics session (consenting visitors only). Submission and registration
+  // stages use the registration's own PIN/attribution and list contents, so they are always complete.
+  const evConds: Prisma.Sql[] = [];
+  if (f.product) evConds.push(Prisma.sql`("name" = 'PRELAUNCH_STARTED' OR "productId" = ${f.product})`);
+  if (f.category) evConds.push(Prisma.sql`("name" = 'PRELAUNCH_STARTED' OR "categoryId" = ${f.category})`);
+  if (f.pincode) evConds.push(Prisma.sql`"pincode" = ${f.pincode}`);
+  const sessionConds: Prisma.Sql[] = [];
+  if (f.source) sessionConds.push(f.source === NONE ? Prisma.sql`s."utmSource" IS NULL` : Prisma.sql`s."utmSource" = ${f.source}`);
+  if (f.campaign) sessionConds.push(f.campaign === NONE ? Prisma.sql`s."utmCampaign" IS NULL` : Prisma.sql`s."utmCampaign" = ${f.campaign}`);
+  if (sessionConds.length) evConds.push(Prisma.sql`"sessionId" IN (SELECT s."id" FROM "AnalyticsSession" s WHERE ${Prisma.join(sessionConds, ' AND ')})`);
+  const subConds: Prisma.Sql[] = [...regConditions(f)];
+  if (f.product) subConds.push(Prisma.sql`EXISTS (SELECT 1 FROM jsonb_array_elements(x."items") fi WHERE fi->>'productId' = ${f.product})`);
+  if (f.category) {
+    subConds.push(
+      Prisma.sql`EXISTS (SELECT 1 FROM jsonb_array_elements(x."items") fi LEFT JOIN "Product" fp ON fp."id" = fi->>'productId' WHERE coalesce(fi->>'categoryId', fp."categoryId") = ${f.category})`
+    );
+  }
+  const subWhere = and(subConds);
+  const evWhere = and(evConds);
   const rows = await prisma.$queryRaw<Record<string, unknown>[]>`
     WITH ev AS (
       SELECT "name", "cartId", "visitorId" FROM "AnalyticsEvent"
        WHERE "occurredAt" >= ${start} AND "occurredAt" < ${end}
-         AND "name" IN ('PRODUCT_VIEWED', 'CART_ITEM_ADDED', 'PRELAUNCH_STARTED')
+         AND "name" IN ('PRODUCT_IMPRESSION', 'PRODUCT_VIEWED', 'CART_ITEM_ADDED', 'PRELAUNCH_STARTED') ${evWhere}
+    ),
+    subs AS (
+      SELECT x."cartId", x."registrationId" FROM "PrelaunchSubmission" x JOIN "PrelaunchRegistration" r ON r."id" = x."registrationId"
+       WHERE x."submittedAt" >= ${start} AND x."submittedAt" < ${end} ${subWhere}
     ),
     added_known AS (SELECT DISTINCT "cartId" FROM ev WHERE "name" = 'CART_ITEM_ADDED' AND "cartId" IS NOT NULL),
     opened_known AS (SELECT DISTINCT "cartId" FROM ev WHERE "name" = 'PRELAUNCH_STARTED' AND "cartId" IS NOT NULL),
-    submitted AS (SELECT DISTINCT "cartId" FROM "PrelaunchSubmission" WHERE "submittedAt" >= ${start} AND "submittedAt" < ${end} AND "cartId" IS NOT NULL)
+    submitted AS (SELECT DISTINCT "cartId" FROM subs WHERE "cartId" IS NOT NULL)
     SELECT
+      (SELECT count(DISTINCT "visitorId") FROM ev WHERE "name" = 'PRODUCT_IMPRESSION' AND "visitorId" IS NOT NULL) AS impression_visitors,
+      (SELECT count(*) FROM ev WHERE "name" = 'PRODUCT_IMPRESSION') AS impression_events,
       (SELECT count(DISTINCT "visitorId") FROM ev WHERE "name" = 'PRODUCT_VIEWED' AND "visitorId" IS NOT NULL) AS viewers,
       (SELECT count(*) FROM ev WHERE "name" = 'PRODUCT_VIEWED') AS view_events,
       (SELECT count(*) FROM ev WHERE "name" = 'CART_ITEM_ADDED') AS add_events,
@@ -231,16 +267,25 @@ export async function getFunnel(start: Date, end: Date) {
       (SELECT count(*) FROM submitted) AS submitted_carts,
       (SELECT count(*) FROM added_known a WHERE a."cartId" IN (SELECT "cartId" FROM opened_known)) AS added_then_opened,
       (SELECT count(*) FROM opened_known o WHERE o."cartId" IN (SELECT "cartId" FROM submitted)) AS opened_then_submitted,
-      (SELECT count(*) FROM "PrelaunchSubmission" WHERE "submittedAt" >= ${start} AND "submittedAt" < ${end}) AS submissions,
-      (SELECT count(*) FROM "PrelaunchSubmission" WHERE "submittedAt" >= ${start} AND "submittedAt" < ${end} AND "cartId" IS NULL) AS submissions_without_cart,
-      (SELECT count(DISTINCT "registrationId") FROM "PrelaunchSubmission" WHERE "submittedAt" >= ${start} AND "submittedAt" < ${end}) AS registrations`;
+      (SELECT count(*) FROM subs) AS submissions,
+      (SELECT count(*) FROM subs WHERE "cartId" IS NULL) AS submissions_without_cart,
+      (SELECT count(DISTINCT "registrationId") FROM subs) AS registrations,
+      (SELECT count(DISTINCT v."visitorId") FROM ev v WHERE v."name" = 'PRODUCT_VIEWED' AND v."visitorId" IN (SELECT "visitorId" FROM ev WHERE "name" = 'PRODUCT_IMPRESSION')) AS impressed_then_viewed
+`;
   const r = rows[0] ?? {};
+  const productFiltered = !!(f.product || f.category);
   const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10 : null);
   const addedKnown = num(r.added_known);
   const openedKnown = num(r.opened_known);
   return {
     stages: [
-      { key: 'impressions', label: 'Product impressions', unit: 'not tracked', value: null as number | null, note: 'No impression event exists in 20Mart; not measured.' },
+      {
+        key: 'impressions',
+        label: 'Product impressions',
+        unit: 'consenting visitors',
+        value: num(r.impression_visitors) as number | null,
+        note: `${num(r.impression_events)} impressions (a product card at least half visible, once per product per page view). Only visitors who allowed analytics; tracked from Phase 3.1 on.`,
+      },
       { key: 'views', label: 'Product views', unit: 'consenting visitors', value: num(r.viewers), note: `${num(r.view_events)} view events. Only visitors who allowed analytics are recorded, so this is a lower bound.` },
       {
         key: 'added',
@@ -249,7 +294,13 @@ export async function getFunnel(start: Date, end: Date) {
         value: num(r.add_events),
         note: `Every add is recorded (repeat adds included). ${addedKnown} distinct cart(s) identifiable (visitors who allowed analytics).`,
       },
-      { key: 'opened', label: 'Opened shopping-list form', unit: 'carts per day', value: num(r.opened), note: 'Each cart counts at most once per IST day (server-recorded for everyone).' },
+      {
+        key: 'opened',
+        label: 'Opened shopping-list form',
+        unit: 'carts per day',
+        value: productFiltered ? null : num(r.opened),
+        note: productFiltered ? 'Not filterable by product or category (the form is opened for the whole cart).' : 'Each cart counts at most once per IST day (server-recorded for everyone).',
+      },
       {
         key: 'submitted',
         label: 'Shopping list submitted',
@@ -260,17 +311,23 @@ export async function getFunnel(start: Date, end: Date) {
       { key: 'registrations', label: 'Unique verified registrations', unit: 'customers', value: num(r.registrations), note: 'Distinct verified mobile numbers that submitted in the range.' },
     ],
     conversions: [
+      {
+        from: 'impressions',
+        to: 'views',
+        percent: pct(num(r.impressed_then_viewed), num(r.impression_visitors)),
+        reason: 'Consenting visitors who saw a product card and then opened a product page.',
+      },
       { from: 'views', to: 'added', percent: null as number | null, reason: 'Not comparable: views count consenting visitors, adds count events from everyone.' },
       {
         from: 'added',
         to: 'opened',
-        percent: pct(num(r.added_then_opened), addedKnown),
+        percent: productFiltered ? null : pct(num(r.added_then_opened), addedKnown),
         reason: `Among ${addedKnown} identifiable cart(s) (visitors who allowed analytics): share that also opened the form.`,
       },
       {
         from: 'opened',
         to: 'submitted',
-        percent: pct(num(r.opened_then_submitted), openedKnown),
+        percent: productFiltered ? null : pct(num(r.opened_then_submitted), openedKnown),
         reason: `Among ${openedKnown} identifiable cart(s) that opened the form: share submitted from the same cart.`,
       },
     ],

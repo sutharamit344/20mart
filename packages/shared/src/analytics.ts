@@ -15,6 +15,7 @@ export const CLIENT_EVENT_NAMES = [
   'PRODUCT_SEARCHED',
   'CART_VIEWED',
   'PRODUCT_UNAVAILABLE_VIEWED',
+  'PRODUCT_IMPRESSION',
 ] as const;
 export type ClientEventName = (typeof CLIENT_EVENT_NAMES)[number];
 
