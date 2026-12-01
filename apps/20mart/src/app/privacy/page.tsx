@@ -28,7 +28,7 @@ export default function PrivacyPolicyPage() {
           <span>Security & Data Protection</span>
         </div>
         <h1 className="text-xl font-semibold text-ink sm:text-2xl">20Mart Privacy Policy</h1>
-        <p className="text-xs text-ink-400">Effective Date: November 2026 • 20Mart Retail India</p>
+        <p className="text-xs text-ink-400">Effective Date: December 2026 • 20Mart Retail India</p>
       </div>
 
       <div className="rounded-2xl border border-line-subtle bg-surface p-4 sm:p-8 text-sm text-ink-600 space-y-6 leading-relaxed break-words">
@@ -79,6 +79,14 @@ export default function PrivacyPolicyPage() {
             <b>Optional analytics</b> runs only if you choose &ldquo;Allow analytics&rdquo;. It records which products and categories you view and what you search for on 20Mart, using a random first-party identifier (no advertising networks, nothing sold). If you are signed in, this activity is linked to your account. Search terms that look like an email address or phone number are not stored. If your browser sends a Global Privacy Control or Do Not Track signal, optional analytics stays off.
           </p>
           <p>
+            <b>Campaign attribution</b> is also part of optional analytics. If you allow analytics, we remember in your browser how you first reached 20Mart: the campaign tags in the
+            link you followed (source, medium, campaign and content, e.g. &ldquo;instagram / social / gota-launch&rdquo;), the campaign page, the first page you opened and the website
+            that linked to you (its name only, not the full address). We use this only to measure which of our posts, messages and ads bring shoppers, and it is kept for 30 days in
+            your browser; a newer campaign link replaces it. It is attached to a pre-launch shopping list only if you save one while analytics is allowed. Without your analytics
+            permission (&ldquo;Essential only&rdquo;, or a Global Privacy Control / Do Not Track signal) it is not stored or sent, and withdrawing permission deletes it from your
+            browser.
+          </p>
+          <p>
             To run the store we also count shopping events such as items added to or removed from carts, checkouts, orders, coupon use and attempts to buy items that are out of stock. Without your analytics permission these counts are stored without any link to you.
           </p>
           <p>
@@ -91,7 +99,11 @@ export default function PrivacyPolicyPage() {
           <h2 className="text-sm sm:text-base font-bold text-ink">5. Pre-launch Shopping Lists</h2>
           <p>
             Before 20Mart starts delivering in your area you can save your cart as a shopping list. We keep your name, verified mobile number, PIN code, area and the products you chose, only to plan
-            our launch and to activate your launch coupon. Offers and launch updates are sent only if you tick the optional consent box, and you can withdraw that consent at any time.
+            our launch and to activate your launch coupon. If you allowed analytics, the campaign that first brought you to 20Mart is saved with your list (see{' '}
+            <a href="#analytics" className="text-brand-green font-bold underline">
+              campaign attribution
+            </a>
+            ). Offers and launch updates are sent only if you tick the optional consent box, and you can withdraw that consent at any time.
           </p>
           <p>
             Your details are kept for at most 12 months after your last submission, or until you delete them. You can view, change consent or delete your registration on the{' '}

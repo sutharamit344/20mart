@@ -142,7 +142,10 @@ export async function registerPrelaunch(
   owner: CartOwner | null,
   customer: Pick<CurrentCustomer, 'id' | 'phoneNumber'> | null,
   raw: unknown,
-  deps: PrelaunchDeps = defaultDeps
+  deps: PrelaunchDeps = defaultDeps,
+  /** Campaign attribution is kept only when the request carries analytics consent (server-checked: consent
+   *  cookie of the current version, no GPC/DNT). Without it the submitted attribution is discarded. */
+  opts: { analyticsConsent?: boolean } = {}
 ) {
   const input = prelaunchRegisterInput.parse(raw);
   const settings = await getStoreSettings();
@@ -163,7 +166,7 @@ export async function registerPrelaunch(
     throw new AppError(409, 'PRICE_CHANGED', 'Some prices changed. Please review your list.', { cartValuePaise });
   }
 
-  const a = input.attribution ?? {};
+  const a = (opts.analyticsConsent === true ? input.attribution : undefined) ?? {};
   const campaignId = a.campaignSlug ? ((await prisma.campaign.findUnique({ where: { slug: a.campaignSlug }, select: { id: true } }))?.id ?? null) : null;
   const now = new Date();
   const items = lines.map((l) => ({

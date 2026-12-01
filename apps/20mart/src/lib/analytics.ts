@@ -12,6 +12,17 @@ import { CONSENT_COOKIE, MAX_CLIENT_EVENT_BATCH, type ClientEventName } from '@2
 
 export const CONSENT_EVENT = '20m:consent-open';
 export const CONSENT_CHANGED_EVENT = '20m:consent-changed';
+/** localStorage key of consented campaign attribution (see attribution.ts). */
+export const ATTRIBUTION_KEY = '20m_attr';
+
+/** Remove stored campaign attribution (consent refused or withdrawn). */
+export function clearAttribution() {
+  try {
+    localStorage.removeItem(ATTRIBUTION_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 export interface TrackProps {
   productId?: string;
@@ -122,6 +133,7 @@ export function track(name: ClientEventName, props: TrackProps = {}) {
 export async function saveConsent(analytics: boolean) {
   if (!analytics) {
     queue.length = 0;
+    clearAttribution();
     // Withdrawal takes effect in this browser at once, even if the shopper navigates away before the
     // server answers (the server's response would otherwise be the only thing flipping the cookie).
     // The version prefix is kept, so the server reads it as "denied" too; the server response then

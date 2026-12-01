@@ -31,7 +31,7 @@ beforeEach(async () => {
 
 async function submit(phone: string, productId: string, pincode: string, attribution?: Record<string, string>) {
   const { cart, newGuestToken } = await addItem(null, { productId, quantity: 1 });
-  return registerPrelaunch({ guestToken: newGuestToken! }, null, { fullName: 'Settings Test', pincode, locality: 'Area', idToken: 'x'.repeat(30), expectedSubtotalPaise: cart.subtotalPaise, attribution }, { verifyPhone: async () => ({ phoneNumber: phone }) });
+  return registerPrelaunch({ guestToken: newGuestToken! }, null, { fullName: 'Settings Test', pincode, locality: 'Area', idToken: 'x'.repeat(30), expectedSubtotalPaise: cart.subtotalPaise, attribution }, { verifyPhone: async () => ({ phoneNumber: phone }) }, { analyticsConsent: true });
 }
 
 describe('settings module: launch target', () => {

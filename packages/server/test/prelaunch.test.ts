@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { NextRequest } from 'next/server';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTVerifyGetKey } from 'jose';
 import { prisma } from '@20mart/database';
 import { addItem, getCart } from '../src/cart';
@@ -95,7 +96,7 @@ describe('pre-launch registration', () => {
     expect(subtotal).toBe(3 * 2000 + 6000);
     const before = await realCommerceCounts();
 
-    const res = await registerPrelaunch(owner, null, { ...DETAILS, idToken: await otpToken(), expectedSubtotalPaise: subtotal, attribution: { utmSource: 'Instagram', utmCampaign: 'gota-launch', landingPath: '/shop?x=1', referrerHost: 'l.instagram.com' } }, deps);
+    const res = await registerPrelaunch(owner, null, { ...DETAILS, idToken: await otpToken(), expectedSubtotalPaise: subtotal, attribution: { utmSource: 'Instagram', utmCampaign: 'gota-launch', landingPath: '/shop?x=1', referrerHost: 'l.instagram.com' } }, deps, { analyticsConsent: true });
     expect(res).toMatchObject({ isUpdate: false, itemCount: 2, totalQuantity: 4, cartValuePaise: 12_000, phone: '+91 ••••• 43210', reward: { amountPaise: 5000, status: 'RESERVED' } });
 
     const reg = await prisma.prelaunchRegistration.findUniqueOrThrow({ where: { id: res.registrationId }, include: { items: true, reward: true } });
@@ -189,14 +190,14 @@ describe('pre-launch registration', () => {
     const { product: a } = await makeSellable({ sku: 'PL-D1', pricePaise: 2000 });
     const { product: b } = await makeSellable({ sku: 'PL-D2', pricePaise: 3000 });
     const first = await guestCart([{ productId: a.id, quantity: 1 }]);
-    const r1 = await registerPrelaunch(first.owner, null, { ...DETAILS, idToken: await otpToken(), expectedSubtotalPaise: first.subtotal, attribution: { utmSource: 'whatsapp' } }, deps);
+    const r1 = await registerPrelaunch(first.owner, null, { ...DETAILS, idToken: await otpToken(), expectedSubtotalPaise: first.subtotal, attribution: { utmSource: 'whatsapp' } }, deps, { analyticsConsent: true });
 
     // Same number from another browser, different list.
     const second = await guestCart([
       { productId: b.id, quantity: 4 },
       { productId: a.id, quantity: 2 },
     ]);
-    const r2 = await registerPrelaunch(second.owner, null, { ...DETAILS, locality: 'Gota', idToken: await otpToken(), expectedSubtotalPaise: second.subtotal, attribution: { utmSource: 'instagram' } }, deps);
+    const r2 = await registerPrelaunch(second.owner, null, { ...DETAILS, locality: 'Gota', idToken: await otpToken(), expectedSubtotalPaise: second.subtotal, attribution: { utmSource: 'instagram' } }, deps, { analyticsConsent: true });
     expect(r2).toMatchObject({ registrationId: r1.registrationId, isUpdate: true, itemCount: 2, cartValuePaise: 16_000 });
     const reg = await prisma.prelaunchRegistration.findUniqueOrThrow({ where: { id: r1.registrationId }, include: { items: true } });
     expect(reg.submitCount).toBe(2);
@@ -308,6 +309,37 @@ describe('pre-launch mode and the real store', () => {
     const cross = await POST(customerRequest('/api/prelaunch/register', { method: 'POST', guestToken: owner.guestToken, origin: 'https://evil.example', body: { ...DETAILS, expectedSubtotalPaise: subtotal } }));
     expect(cross.status).toBe(403);
     expect(await prisma.prelaunchRegistration.count()).toBe(0);
+  });
+
+  it('route: campaign attribution is kept only with analytics consent (current version, no GPC/DNT)', async () => {
+    const { resetRateLimits } = await import('../src/rateLimit');
+    const { clearAnalyticsSettingsCache } = await import('../src/tracking/settings');
+    resetRateLimits();
+    clearAnalyticsSettingsCache();
+    const { product } = await makeSellable({ sku: 'PL-CONSENT' });
+    const { POST } = await import(`${STORE}/prelaunch/register/route`);
+    const attribution = { utmSource: 'instagram', utmMedium: 'social', utmCampaign: 'gota-launch', utmContent: 'reel-1', landingPath: '/shop', referrerHost: 'l.instagram.com' };
+    const cases: [string, Record<string, string>, Record<string, string>, boolean][] = [
+      ['analytics allowed', { '20m_consent': '1.granted' }, {}, true],
+      ['essential only', { '20m_consent': '1.denied' }, {}, false],
+      ['no choice yet', {}, {}, false],
+      ['GPC', { '20m_consent': '1.granted' }, { 'sec-gpc': '1' }, false],
+      ['DNT', { '20m_consent': '1.granted' }, { dnt: '1' }, false],
+      ['choice under an older consent version', { '20m_consent': '0.granted' }, {}, false],
+    ];
+    for (const [i, [label, cookies, headers, kept]] of cases.entries()) {
+      const { user, token } = await createCustomer(`consent${i}`);
+      const phone = `+9197000001${String(i).padStart(2, '0')}`;
+      await prisma.user.update({ where: { id: user.id }, data: { phoneNumber: phone, phoneVerifiedAt: new Date() } });
+      const { cart } = await addItem({ userId: user.id }, { productId: product.id, quantity: 1 });
+      const cookie = [`20m_session=${token}`, ...Object.entries(cookies).map(([k, v]) => `${k}=${v}`)].join('; ');
+      const h = new Headers({ origin: 'http://localhost:3000', 'content-type': 'application/json', cookie, ...headers });
+      const res = await POST(new NextRequest(new URL('/api/prelaunch/register', 'http://localhost:3000'), { method: 'POST', headers: h, body: JSON.stringify({ ...DETAILS, expectedSubtotalPaise: cart.subtotalPaise, attribution }) }));
+      expect(res.status, label).toBe(200);
+      const reg = await prisma.prelaunchRegistration.findFirstOrThrow({ where: { phoneNumber: phone } });
+      const stored = { utmSource: reg.utmSource, utmMedium: reg.utmMedium, utmCampaign: reg.utmCampaign, utmContent: reg.utmContent, landingPath: reg.landingPath, referrerHost: reg.referrerHost };
+      expect(stored, label).toEqual(kept ? attribution : { utmSource: null, utmMedium: null, utmCampaign: null, utmContent: null, landingPath: null, referrerHost: null });
+    }
   });
 });
 

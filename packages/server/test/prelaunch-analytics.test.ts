@@ -39,7 +39,8 @@ async function submit(phone: string, lines: [string, number][], opts: { pincode?
     { guestToken: token! },
     null,
     { fullName: 'Analytics Person', pincode: opts.pincode ?? '382481', locality: 'Gota', idToken: 'x'.repeat(30), expectedSubtotalPaise: subtotal, attribution: opts.attribution },
-    { verifyPhone: async () => ({ phoneNumber: phone }) }
+    { verifyPhone: async () => ({ phoneNumber: phone }) },
+    { analyticsConsent: true } // attribution is only kept with analytics consent
   );
   return { ...res, guestToken: token! };
 }
