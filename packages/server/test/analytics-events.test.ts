@@ -319,7 +319,7 @@ describe('cart abandonment and settings', () => {
 
     expect(await getAbandonedCartSummary()).toMatchObject({ thresholdHours: 24, abandonedCarts: 1, customerCarts: 1, guestCarts: 0, units: 2, estimatedValuePaise: 6000 });
     const { ctx } = await adminSession('analyst', ['SUPER_ADMIN']);
-    await updateAnalyticsSettings(ctx, { cartAbandonmentHours: 48 });
+    await updateAnalyticsSettings(ctx, { cartAbandonmentHours: 48, expectedVersion: (await prisma.analyticsSettings.findUniqueOrThrow({ where: { id: 'default' } })).version });
     expect((await getAbandonedCartSummary()).abandonedCarts).toBe(0);
   });
 
@@ -333,15 +333,23 @@ describe('cart abandonment and settings', () => {
     expect((await route.GET(adminRequest('/api/admin/analytics/settings', { token: marketing.token }))).status).toBe(200);
     expect((await put(marketing.token, { cartAbandonmentHours: 12 })).status).toBe(403);
     expect((await put(admin.token, { cartAbandonmentHours: 12 })).status).toBe(403);
-    expect((await put(root.token, { behavioralRetentionDays: 7 })).status).toBe(400);
-    expect((await put(root.token, { behavioralRetentionDays: 400, operationalRetentionDays: 365 })).status).toBe(400);
-    expect((await put(root.token, { unknown: 1 })).status).toBe(400);
-    const ok = await put(root.token, { cartAbandonmentHours: 12, consentVersion: 2 });
+    expect((await put(root.token, { behavioralRetentionDays: 7, expectedVersion: 0 })).status).toBe(400);
+    expect((await put(root.token, { behavioralRetentionDays: 400, operationalRetentionDays: 365, expectedVersion: 0 })).status).toBe(400);
+    expect((await put(root.token, { unknown: 1, expectedVersion: 0 })).status).toBe(400);
+    expect((await put(root.token, { cartAbandonmentHours: 12 })).status).toBe(400); // the loaded version is required
+    const ok = await put(root.token, { cartAbandonmentHours: 12, consentVersion: 2, expectedVersion: 0 });
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toMatchObject({ cartAbandonmentHours: 12, consentVersion: 2, behavioralRetentionDays: 180 });
-    expect((await put(root.token, { consentVersion: 1 })).status).toBe(400);
+    expect(await ok.json()).toMatchObject({ cartAbandonmentHours: 12, consentVersion: 2, behavioralRetentionDays: 180, version: 1 });
+    expect((await put(root.token, { consentVersion: 1, expectedVersion: 1 })).status).toBe(400);
     const log = await prisma.adminAuditLog.findFirstOrThrow({ where: { action: 'Updated analytics settings' } });
     expect(log.details).toContain('cartAbandonmentHours: 24 → 12');
+
+    // Stale save (another admin saved version 1 first): refused, newer values kept.
+    const stale = await put(root.token, { cartAbandonmentHours: 72, expectedVersion: 0 });
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).error.code).toBe('CONFLICT');
+    expect(await prisma.analyticsSettings.findUniqueOrThrow({ where: { id: 'default' } })).toMatchObject({ cartAbandonmentHours: 12, version: 1 });
+    expect((await put(root.token, { sessionIdleMinutes: 45, expectedVersion: 1 })).status).toBe(200);
 
     const abandoned = await import(`${ADMIN}/analytics/abandoned-carts/route`);
     expect((await abandoned.GET(adminRequest('/api/admin/analytics/abandoned-carts', { token: marketing.token }))).status).toBe(200);

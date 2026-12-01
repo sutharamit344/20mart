@@ -218,6 +218,8 @@ interface Settings {
   requireEligibleAreaForActivation: boolean;
   firstOrderOnly: boolean;
   maxBulkActivation: number;
+  /** Version the form was loaded at (optimistic concurrency). */
+  version: number;
 }
 
 /** Launch-reward rules: the single place they are configured. Applies to coupons activated afterwards. */
@@ -228,6 +230,7 @@ export function RewardSettingsForm({ initial, canEdit }: { initial: Settings; ca
   const [money, setMoney] = useState({ discountPaise: paiseToRupeeInput(initial.discountPaise), minOrderPaise: paiseToRupeeInput(initial.minOrderPaise) });
   const [pins, setPins] = useState(initial.eligiblePincodes.join(', '));
   const [busy, setBusy] = useState(false);
+  const [version, setVersion] = useState(initial.version);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const discountPaise = parseRupeesToPaise(money.discountPaise || '0');
@@ -237,7 +240,12 @@ export function RewardSettingsForm({ initial, canEdit }: { initial: Settings; ca
     if (badPins.length) return showToast(`Invalid PIN code(s): ${badPins.join(', ')}. Use 6 digits, not starting with 0.`);
     setBusy(true);
     try {
-      await api('/api/admin/prelaunch/rewards/settings', { method: 'PUT', body: { ...s, discountPaise, minOrderPaise, eligiblePincodes: parsePins(pins) } });
+      const { version: _loaded, ...rules } = s;
+      const saved = await api<{ version: number }>('/api/admin/prelaunch/rewards/settings', {
+        method: 'PUT',
+        body: { ...rules, discountPaise, minOrderPaise, eligiblePincodes: parsePins(pins), expectedVersion: version },
+      });
+      setVersion(saved.version);
       showToast('Launch-reward settings saved');
       router.refresh();
     } catch (err) {

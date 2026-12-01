@@ -122,11 +122,12 @@ interface AnalyticsSettings {
 }
 
 /** Analytics & privacy settings (existing AnalyticsSettings; edits need analytics.manage). */
-export function AnalyticsSettingsForm({ initial, canEdit }: { initial: AnalyticsSettings; canEdit: boolean }) {
+export function AnalyticsSettingsForm({ initial, version: initialVersion, canEdit }: { initial: AnalyticsSettings; version: number; canEdit: boolean }) {
   const router = useRouter();
   const { showToast } = useAdmin();
   const [s, setS] = useState(initial);
   const [busy, setBusy] = useState(false);
+  const [version, setVersion] = useState(initialVersion);
   const field = (k: keyof AnalyticsSettings, label: string, hint: string, min: number, max: number) => (
     <label className="space-y-1">
       <span className={labelCls}>{label}</span>
@@ -138,7 +139,8 @@ export function AnalyticsSettingsForm({ initial, canEdit }: { initial: Analytics
     e.preventDefault();
     setBusy(true);
     try {
-      await api('/api/admin/analytics/settings', { method: 'PUT', body: s });
+      const saved = await api<{ version: number }>('/api/admin/analytics/settings', { method: 'PUT', body: { ...s, expectedVersion: version } });
+      setVersion(saved.version);
       showToast('Analytics settings saved');
       router.refresh();
     } catch (err) {

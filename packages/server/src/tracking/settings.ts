@@ -2,7 +2,7 @@ import { prisma } from '@20mart/database';
 import { z } from 'zod';
 import { assertPermission, type AdminContext } from '../auth/admin';
 import { audit } from '../audit';
-import { badRequest } from '../errors';
+import { badRequest, conflict } from '../errors';
 
 const DEFAULT_ID = 'default';
 const CACHE_MS = 60_000;
@@ -43,12 +43,17 @@ export const analyticsSettingsInput = z
     consentVersion: z.number().int().min(1).max(9999),
   })
   .partial()
+  // A save must name the version it was based on (optimistic concurrency, like Settings sections).
+  .extend({ expectedVersion: z.number().int().min(0) })
   .strict();
+
+const STALE = 'These settings were changed by someone else. Reload to see the latest values.';
 
 export async function updateAnalyticsSettings(actor: AdminContext, raw: unknown) {
   assertPermission(actor, 'analytics.manage');
-  const input = analyticsSettingsInput.parse(raw);
+  const { expectedVersion, ...input } = analyticsSettingsInput.parse(raw);
   const current = await getAnalyticsSettings({ fresh: true });
+  if (current.version !== expectedVersion) throw conflict(STALE);
   const next = { ...current, ...input };
   if (next.operationalRetentionDays < next.behavioralRetentionDays) {
     throw badRequest('Operational event retention cannot be shorter than behavioural event retention');
@@ -57,7 +62,13 @@ export async function updateAnalyticsSettings(actor: AdminContext, raw: unknown)
     throw badRequest('The consent version can only be increased');
   }
   const row = await prisma.$transaction(async (tx) => {
-    const s = await tx.analyticsSettings.update({ where: { id: DEFAULT_ID }, data: { ...input, updatedById: actor.admin.id } });
+    // Atomic compare-and-set: never overwrite a newer save by another administrator.
+    const { count } = await tx.analyticsSettings.updateMany({
+      where: { id: DEFAULT_ID, version: expectedVersion },
+      data: { ...input, updatedById: actor.admin.id, version: { increment: 1 } },
+    });
+    if (count !== 1) throw conflict(STALE);
+    const s = await tx.analyticsSettings.findUniqueOrThrow({ where: { id: DEFAULT_ID } });
     const changes = (Object.keys(input) as (keyof typeof input)[]).map((k) => `${k}: ${current[k]} → ${input[k]}`);
     await audit(tx, actor, {
       action: 'Updated analytics settings',

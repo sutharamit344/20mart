@@ -138,6 +138,7 @@ describe('launch-reward activation', () => {
     // An approved-area list overrides serviceability.
     await updateRewardSettings((await adminSession('rwadmin', ['ADMIN'])).ctx, {
       discountPaise: 7500, minOrderPaise: 0, validityDays: 10, eligiblePincodes: ['382481'], requireEligibleAreaForActivation: true, firstOrderOnly: true, maxBulkActivation: 500,
+      expectedVersion: (await prisma.prelaunchRewardSettings.findUniqueOrThrow({ where: { id: 'default' } })).version,
     });
     expect(await previewActivation({ mode: 'all' })).toMatchObject({ eligible: 1, coupon: { discountPaise: 7500, validityDays: 10 } });
     await activateRewards(admin.ctx, { scope: { mode: 'all' }, confirmCount: 1 });
@@ -263,6 +264,7 @@ describe('launch-reward coupon at checkout', () => {
     const owner2 = await customer('+919877000002');
     await updateRewardSettings((await adminSession('rwadmin2', ['ADMIN'])).ctx, {
       discountPaise: 5000, minOrderPaise: 9900, validityDays: 30, eligiblePincodes: ['382481'], requireEligibleAreaForActivation: true, firstOrderOnly: true, maxBulkActivation: 500,
+      expectedVersion: (await prisma.prelaunchRewardSettings.findUniqueOrThrow({ where: { id: 'default' } })).version,
     });
     expect(await codeOf(orderWith(owner2.id, r2.coupon!.code))).toBe('COUPON_INVALID:NOT_ELIGIBLE');
     expect(await prisma.order.count({ where: { userId: owner2.id } })).toBe(0);
@@ -325,7 +327,7 @@ describe('existing coupons and security', () => {
     expect((await activateRoute.POST(adminRequest('/api/admin/prelaunch/rewards/activate', { method: 'POST', token: content.token, body }), ctxParams())).status).toBe(403);
     expect((await cancelRoute.POST(adminRequest(`/api/admin/prelaunch/rewards/${reward.id}/cancel`, { method: 'POST', token: content.token, body: { reason: 'nope' } }), ctxParams({ id: reward.id }))).status).toBe(403);
     // Marketing can activate but not change the rules.
-    const settingsBody = { discountPaise: 9900, minOrderPaise: 0, validityDays: 30, eligiblePincodes: [], requireEligibleAreaForActivation: true, firstOrderOnly: true, maxBulkActivation: 500 };
+    const settingsBody = { discountPaise: 9900, minOrderPaise: 0, validityDays: 30, eligiblePincodes: [], requireEligibleAreaForActivation: true, firstOrderOnly: true, maxBulkActivation: 500, expectedVersion: 0 };
     expect((await settingsRoute.PUT(adminRequest('/api/admin/prelaunch/rewards/settings', { method: 'PUT', token: admin.token, body: settingsBody }), ctxParams())).status).toBe(403);
     expect((await activateRoute.POST(adminRequest('/api/admin/prelaunch/rewards/activate', { method: 'POST', token: admin.token, body }), ctxParams())).status).toBe(200);
     expect((await rewardOf(reward.id)).status).toBe('ACTIVATED');
@@ -333,5 +335,32 @@ describe('existing coupons and security', () => {
     const boss = await adminSession('rwboss', ['ADMIN']);
     expect((await settingsRoute.PUT(adminRequest('/api/admin/prelaunch/rewards/settings', { method: 'PUT', token: boss.token, body: { ...settingsBody, validityDays: 0 } }), ctxParams())).status).toBe(400);
     expect((await settingsRoute.PUT(adminRequest('/api/admin/prelaunch/rewards/settings', { method: 'PUT', token: boss.token, body: { ...settingsBody, eligiblePincodes: ['12'] } }), ctxParams())).status).toBe(400);
+  });
+
+  it('reward rules use optimistic concurrency: a stale save is refused with 409 and never overwrites newer rules', async () => {
+    const route = await import(`${ADMIN}/prelaunch/rewards/settings/route`);
+    const a = await adminSession('rwconc-a', ['ADMIN']);
+    const b = await adminSession('rwconc-b', ['ADMIN']);
+    const loaded = await (await route.GET(adminRequest('/api/admin/prelaunch/rewards/settings', { token: a.token }), ctxParams())).json();
+    expect(loaded.version).toBe(0);
+    const rules = { discountPaise: 6000, minOrderPaise: 9900, validityDays: 30, eligiblePincodes: [], requireEligibleAreaForActivation: true, firstOrderOnly: true, maxBulkActivation: 500 };
+    const put = (token: string, body: unknown) => route.PUT(adminRequest('/api/admin/prelaunch/rewards/settings', { method: 'PUT', token, body }), ctxParams());
+    // Both admins loaded version 0; A saves first.
+    const first = await put(a.token, { ...rules, expectedVersion: loaded.version });
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ discountPaise: 6000, version: 1 });
+    // B's save, based on version 0, is refused and A's values stay.
+    const second = await put(b.token, { ...rules, discountPaise: 8000, expectedVersion: loaded.version });
+    expect(second.status).toBe(409);
+    expect((await second.json()).error.code).toBe('CONFLICT');
+    expect(await prisma.prelaunchRewardSettings.findUniqueOrThrow({ where: { id: 'default' } })).toMatchObject({ discountPaise: 6000, version: 1 });
+    // After reloading, B can save; the version is required.
+    expect((await put(b.token, { ...rules, discountPaise: 8000 })).status).toBe(400);
+    expect(await (await put(b.token, { ...rules, discountPaise: 8000, expectedVersion: 1 })).json()).toMatchObject({ discountPaise: 8000, version: 2 });
+    // Two simultaneous saves from the same version: exactly one wins.
+    const race = await Promise.all([put(a.token, { ...rules, discountPaise: 7000, expectedVersion: 2 }), put(b.token, { ...rules, discountPaise: 7100, expectedVersion: 2 })]);
+    expect(race.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await prisma.prelaunchRewardSettings.findUniqueOrThrow({ where: { id: 'default' } })).version).toBe(3);
+    expect(await prisma.adminAuditLog.count({ where: { action: 'Updated launch-reward settings' } })).toBe(3);
   });
 });

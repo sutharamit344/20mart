@@ -79,6 +79,7 @@ async function AnalyticsTab({ canEdit }: { canEdit: boolean }) {
   return (
     <AnalyticsSettingsForm
       canEdit={canEdit}
+      version={s.version}
       initial={{
         behavioralRetentionDays: s.behavioralRetentionDays,
         operationalRetentionDays: s.operationalRetentionDays,

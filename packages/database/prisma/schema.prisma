@@ -1383,6 +1383,8 @@ model PrelaunchRewardSettings {
   /// Largest batch one bulk activation may create.
   maxBulkActivation                Int      @default(500)
   updatedById                      String?
+  /// Optimistic-concurrency version: incremented on every save; saves must send the version they loaded.
+  version                          Int      @default(0)
   updatedAt                        DateTime @updatedAt
 }
 
@@ -1661,6 +1663,8 @@ model AnalyticsSettings {
   /// Set once by the daily aggregation; days before it have NO behavioural data (not zero demand).
   trackingStartedAt        DateTime?
   updatedById              String?
+  /// Optimistic-concurrency version: incremented on every save; saves must send the version they loaded.
+  version                  Int       @default(0)
   updatedAt                DateTime  @updatedAt
 }
 

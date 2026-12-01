@@ -3,7 +3,7 @@ import { prisma, Prisma } from '@20mart/database';
 import { z } from 'zod';
 import type { AdminContext } from './auth/admin';
 import { audit } from './audit';
-import { AppError, badRequest, notFound } from './errors';
+import { AppError, badRequest, conflict, notFound } from './errors';
 import { PINCODE_REGEX } from './settings';
 import { COUPON_CODE_RE } from './coupon-engine';
 import { expireOverdueRewards, getRewardSettings, isEligibleArea, transitionReward, type RewardSettings } from './prelaunch-reward-rules';
@@ -29,11 +29,20 @@ export const rewardSettingsInput = z.object({
   maxBulkActivation: z.coerce.number().int().min(1).max(5000),
 });
 
+/** A save must name the version it was based on (optimistic concurrency, like Settings sections). */
+export const rewardSettingsUpdateInput = rewardSettingsInput.extend({ expectedVersion: z.coerce.number().int().min(0) });
+
 export async function updateRewardSettings(actor: AdminContext, raw: unknown) {
-  const input = rewardSettingsInput.parse(raw);
+  const { expectedVersion, ...input } = rewardSettingsUpdateInput.parse(raw);
   await getRewardSettings();
   return prisma.$transaction(async (tx) => {
-    const s = await tx.prelaunchRewardSettings.update({ where: { id: 'default' }, data: { ...input, updatedById: actor.admin.id } });
+    // Atomic compare-and-set: never overwrite a newer save by another administrator.
+    const { count } = await tx.prelaunchRewardSettings.updateMany({
+      where: { id: 'default', version: expectedVersion },
+      data: { ...input, updatedById: actor.admin.id, version: { increment: 1 } },
+    });
+    if (count !== 1) throw conflict('These settings were changed by someone else. Reload to see the latest values.');
+    const s = await tx.prelaunchRewardSettings.findUniqueOrThrow({ where: { id: 'default' } });
     await audit(tx, actor, {
       action: 'Updated launch-reward settings',
       category: 'COUPON',
