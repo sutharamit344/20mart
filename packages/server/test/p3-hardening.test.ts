@@ -72,6 +72,16 @@ describe('structured logging and error monitoring', () => {
     expect(redactString('Authorization: Bearer eyJhbGciOi.abc.def')).toBe('Authorization: Bearer [REDACTED]');
   });
 
+  it('never masks generated event/request ids that happen to contain a phone-like digit run', () => {
+    const eventId = 'f6390075301e42818590e2b1bf850f63';
+    const requestId = 'a1b2c3d4-e5f6-4a7b-8c9d-919876543210';
+    const out = redact({ eventId, requestId, note: 'id f6390075301e' }) as Record<string, any>;
+    expect(out.eventId).toBe(eventId);
+    expect(out.requestId).toBe(requestId);
+    expect(out.note).toContain('******5301'); // free text is still masked
+    expect((redact({ eventId: 'call 9876543210' }) as any).eventId).toContain('******3210');
+  });
+
   it('writes one JSON line per event and never includes raw secrets from error messages', () => {
     const lines: Record<string, any>[] = [];
     setLogSinkForTests((l) => lines.push(l));

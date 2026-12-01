@@ -28,6 +28,8 @@ const EMAIL = /([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,}
 const PHONE = /(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)/g;
 const BEARER = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi;
 const MAX_STRING = 2000;
+const GENERATED_ID_KEY = /^(eventId|requestId)$/;
+const GENERATED_ID = /^[0-9a-f]{32}$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Mask PII and credentials that may appear inside free text (error messages, reasons…). */
 export function redactString(s: string): string {
@@ -51,6 +53,8 @@ export function redact(value: unknown, depth = 0, seen = new WeakSet<object>()):
   if (Array.isArray(value)) return value.slice(0, 50).map((v) => redact(v, depth + 1, seen));
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    // Generated hex/UUID ids can contain a 10-digit run that looks like a mobile number.
+    if (GENERATED_ID_KEY.test(k) && typeof v === 'string' && GENERATED_ID.test(v)) { out[k] = v; continue; }
     out[k] = SENSITIVE_KEY.test(k) ? '[REDACTED]' : redact(v, depth + 1, seen);
   }
   return out;
