@@ -442,8 +442,18 @@ export async function deleteMarketingSpend(actor: AdminContext, id: string) {
 export async function getPrelaunchFilterOptions() {
   const [pins, sources, campaigns, products, categories] = await Promise.all([
     prisma.$queryRaw<{ v: string }[]>`SELECT DISTINCT "pincode" AS v FROM "PrelaunchRegistration" ORDER BY 1 LIMIT 200`,
-    prisma.$queryRaw<{ v: string | null }[]>`SELECT DISTINCT "utmSource" AS v FROM "PrelaunchRegistration" ORDER BY 1 LIMIT 100`,
-    prisma.$queryRaw<{ v: string | null }[]>`SELECT DISTINCT "utmCampaign" AS v FROM "PrelaunchRegistration" ORDER BY 1 LIMIT 100`,
+    prisma.$queryRaw<{ v: string | null }[]>`
+      SELECT DISTINCT "utmSource" AS v FROM (
+        SELECT "utmSource" FROM "PrelaunchRegistration"
+        UNION
+        SELECT "utmSource" FROM "AnalyticsSession"
+      ) s ORDER BY 1 LIMIT 100`,
+    prisma.$queryRaw<{ v: string | null }[]>`
+      SELECT DISTINCT "utmCampaign" AS v FROM (
+        SELECT "utmCampaign" FROM "PrelaunchRegistration"
+        UNION
+        SELECT "utmCampaign" FROM "AnalyticsSession"
+      ) c ORDER BY 1 LIMIT 100`,
     prisma.$queryRaw<{ id: string; name: string }[]>`
       SELECT "productId" AS id, max("productName") AS name FROM "PrelaunchRegistrationItem" GROUP BY 1 ORDER BY 2 LIMIT 200`,
     prisma.$queryRaw<{ id: string; name: string }[]>`

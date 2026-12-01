@@ -229,6 +229,33 @@ describe('pre-launch analytics: funnel and rewards', () => {
     expect(Object.fromEntries(f.conversions.map((x) => [`${x.from}>${x.to}`, x.percent]))).toEqual({ 'impressions>views': null, 'views>added': null, 'added>opened': 50, 'opened>submitted': 100 });
   });
 
+  it('source/campaign filter options include values seen only in analytics sessions, without duplicates', async () => {
+    await submit('+919700000063', [[a.id, 1]], { attribution: { utmSource: 'instagram', utmCampaign: 'gota-launch' } });
+    await submit('+919700000064', [[a.id, 1]]); // direct
+    const sess = (id: string, utmSource: string | null, utmCampaign: string | null) => ({ id, visitorId: `v-${id}`, utmSource, utmCampaign });
+    await prisma.analyticsSession.createMany({ data: [sess('s-wa', 'whatsapp', 'diwali'), sess('s-ig', 'instagram', 'gota-launch'), sess('s-none', null, null)] });
+    const ev = (sessionId: string) => ({ id: randomUUID(), name: 'PRODUCT_VIEWED' as const, category: 'BEHAVIORAL' as const, source: 'CLIENT' as const, occurredAt: new Date(), visitorId: `v-${sessionId}`, sessionId, productId: a.id });
+    await prisma.analyticsEvent.createMany({ data: [ev('s-wa'), ev('s-wa'), ev('s-ig'), ev('s-none')] });
+
+    const { getPrelaunchFilterOptions } = await import('../src/prelaunch-analytics');
+    const o = await getPrelaunchFilterOptions();
+    expect([...o.sources].sort()).toEqual(['(none)', 'instagram', 'whatsapp']);
+    expect([...o.campaigns].sort()).toEqual(['(none)', 'diwali', 'gota-launch']);
+
+    // A session-only source: no registrations match, the funnel shows only that source's events.
+    const wa = await getPrelaunchAnalytics({ source: 'whatsapp' });
+    expect(wa.kpis.uniqueCustomers).toBe(0);
+    expect(wa.funnel.stages.find((s) => s.key === 'views')?.value).toBe(1); // distinct viewers, not events
+    const diwali = await getPrelaunchAnalytics({ campaign: 'diwali' });
+    expect(diwali.kpis.uniqueCustomers).toBe(0);
+    expect(diwali.funnel.stages.find((s) => s.key === 'views')?.value).toBe(1);
+    // Unfiltered totals are unchanged by the extra options.
+    const all = await getPrelaunchAnalytics({});
+    expect(all.kpis.uniqueCustomers).toBe(2);
+    expect(all.funnel.stages.find((s) => s.key === 'views')?.value).toBe(3);
+    expect((await getPrelaunchAnalytics({ source: 'instagram' })).kpis.uniqueCustomers).toBe(1);
+  });
+
   it('never records the form-opened signal outside pre-launch mode or for an empty cart', async () => {
     expect(await trackPrelaunchStarted(null)).toEqual({ tracked: false });
     const r = await addItem(null, { productId: a.id, quantity: 1 });
