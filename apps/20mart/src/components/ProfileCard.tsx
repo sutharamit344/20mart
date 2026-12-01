@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, Input } from '@20mart/ui';
 import { CheckCircle2, Pencil } from 'lucide-react';
 import { storeApi, StoreApiError, useStore } from '../lib/store';
+import { mobileChangeHandler } from '../lib/mobile-input';
 
 interface ProfileResponse {
   name: string | null;
@@ -153,7 +154,7 @@ export function ProfileCard() {
                 type="tel"
                 inputMode="numeric"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(-10))}
+                onChange={mobileChangeHandler(phone, setPhone)}
                 placeholder="10-digit mobile number"
                 className="h-11 w-full rounded-xl border border-line bg-surface pl-12 pr-3 text-sm font-semibold text-ink focus:border-brand-orange focus:outline-none"
               />

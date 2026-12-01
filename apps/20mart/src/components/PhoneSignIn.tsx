@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { ConfirmationResult } from 'firebase/auth';
 import { AlertCircle, ArrowLeft, Loader2, Smartphone } from 'lucide-react';
 import { confirmOtpToken, PhoneAuthError, sendOtp, verifyOtp } from '../lib/phoneAuth';
+import { mobileChangeHandler } from '../lib/mobile-input';
 
 // 20Mart delivers only in India, so the country code is fixed.
 const DIAL = '+91';
@@ -197,7 +198,7 @@ export function PhoneSignIn({
               autoComplete="tel-national"
               placeholder="98765 43210"
               value={number}
-              onChange={(e) => setNumber(e.target.value.replace(/\D/g, '').slice(-10))}
+              onChange={mobileChangeHandler(number, setNumber)}
               onBlur={() => setTouched(true)}
               disabled={sending}
               aria-invalid={!!validation}
