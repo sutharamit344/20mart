@@ -340,6 +340,24 @@ describe('pre-launch mode and the real store', () => {
       const stored = { utmSource: reg.utmSource, utmMedium: reg.utmMedium, utmCampaign: reg.utmCampaign, utmContent: reg.utmContent, landingPath: reg.landingPath, referrerHost: reg.referrerHost };
       expect(stored, label).toEqual(kept ? attribution : { utmSource: null, utmMedium: null, utmCampaign: null, utmContent: null, landingPath: null, referrerHost: null });
     }
+
+    // The consent wording changed (version 1 → 2): a visitor still holding "1.granted" and an old
+    // attribution value registers normally, but the attribution is not attached; "2.granted" keeps it.
+    await prisma.analyticsSettings.update({ where: { id: 'default' }, data: { consentVersion: 2 } });
+    clearAnalyticsSettingsCache();
+    for (const [i, [cookieValue, kept]] of ([['1.granted', false], ['2.granted', true]] as const).entries()) {
+      const { user, token } = await createCustomer(`consentv2-${i}`);
+      const phone = `+9197000002${String(i).padStart(2, '0')}`;
+      await prisma.user.update({ where: { id: user.id }, data: { phoneNumber: phone, phoneVerifiedAt: new Date() } });
+      const { cart } = await addItem({ userId: user.id }, { productId: product.id, quantity: 1 });
+      const h = new Headers({ origin: 'http://localhost:3000', 'content-type': 'application/json', cookie: `20m_session=${token}; 20m_consent=${cookieValue}` });
+      const res = await POST(new NextRequest(new URL('/api/prelaunch/register', 'http://localhost:3000'), { method: 'POST', headers: h, body: JSON.stringify({ ...DETAILS, expectedSubtotalPaise: cart.subtotalPaise, attribution }) }));
+      expect(res.status, cookieValue).toBe(200);
+      const reg = await prisma.prelaunchRegistration.findFirstOrThrow({ where: { phoneNumber: phone }, include: { reward: true } });
+      expect(reg.utmSource, cookieValue).toBe(kept ? 'instagram' : null);
+      expect(reg.utmCampaign, cookieValue).toBe(kept ? 'gota-launch' : null);
+      expect(reg.reward?.status, cookieValue).toBe('RESERVED'); // registration itself is unaffected
+    }
   });
 });
 

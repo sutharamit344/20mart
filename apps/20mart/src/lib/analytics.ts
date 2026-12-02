@@ -55,6 +55,47 @@ export function storedConsent(): 'granted' | 'denied' | null {
 
 export const analyticsAllowed = () => storedConsent() === 'granted' && !browserOptsOut();
 
+/*
+ * Server confirmation of consent. The browser cannot tell whether its stored choice was made under the
+ * CURRENT consent version (admins raise it when the consent wording changes), so anything that keeps
+ * data in the browser (campaign attribution) waits for the server's verdict, checked once per page load.
+ * An outdated choice counts as no choice: stored attribution is deleted and the banner asks again.
+ */
+/** Re-open the banner as a fresh question (the stored choice is no longer valid). */
+const askAgain = () => window.dispatchEvent(new CustomEvent(CONSENT_EVENT, { detail: { outdated: true } }));
+
+let confirmation: Promise<boolean> | null = null;
+let confirmed: boolean | null = null;
+
+/** Synchronous view of the server's verdict for this page load (null = not known yet). */
+export const consentConfirmed = () => (analyticsAllowed() ? confirmed : false);
+
+export function confirmConsent(): Promise<boolean> {
+  if (!analyticsAllowed()) {
+    confirmed = false;
+    return Promise.resolve(false);
+  }
+  confirmation ??= fetch('/api/analytics/consent', { credentials: 'same-origin', cache: 'no-store' })
+    .then((r) => (r.ok ? (r.json() as Promise<{ analytics?: string; browserOptOut?: boolean }>) : null))
+    .then((body) => {
+      if (!body) {
+        confirmation = null; // unknown (network/server error): keep nothing new, try again later
+        return false;
+      }
+      confirmed = body.analytics === 'granted';
+      if (!confirmed) {
+        clearAttribution();
+        if (body.analytics === 'unset' && !body.browserOptOut && !browserOptsOut()) askAgain();
+      }
+      return confirmed;
+    })
+    .catch(() => {
+      confirmation = null;
+      return false;
+    });
+  return confirmation;
+}
+
 const queue: (TrackProps & { id: string; name: ClientEventName; occurredAt: number })[] = [];
 let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -102,7 +143,7 @@ export function flush() {
       // A choice made under an older consent version: ask again.
       if (r.status === 202) {
         const body = (await r.json().catch(() => null)) as { reason?: string } | null;
-        if (body?.reason === 'no_consent' && !browserOptsOut()) window.dispatchEvent(new Event(CONSENT_EVENT));
+        if (body?.reason === 'no_consent' && !browserOptsOut()) askAgain();
       }
     })
     .catch(() => {});
@@ -150,5 +191,9 @@ export async function saveConsent(analytics: boolean) {
     keepalive: true, // completes (erasure + cookie clearing) even if the page is left immediately
   });
   if (!r.ok) throw new Error('Could not save your choice');
+  // The server has just set a cookie for the current consent version.
+  confirmation = null;
+  confirmed = analytics && !browserOptsOut() ? true : false;
+  if (confirmed) confirmation = Promise.resolve(true);
   window.dispatchEvent(new Event(CONSENT_CHANGED_EVENT));
 }

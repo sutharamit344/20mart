@@ -23,9 +23,11 @@ export function ConsentBanner() {
     setCurrent(stored);
     // GPC/DNT already says "no": respect it without asking.
     if (!stored && !browserOptsOut()) setOpen(true);
-    const reopen = () => {
-      setCurrent(storedConsent());
-      setManual(true);
+    const reopen = (e: Event) => {
+      // Outdated choice (consent wording changed): ask like the first time, with no "current choice".
+      const outdated = (e as CustomEvent<{ outdated?: boolean }>).detail?.outdated === true;
+      setCurrent(outdated ? null : storedConsent());
+      setManual(!outdated);
       setOpen(true);
     };
     window.addEventListener(CONSENT_EVENT, reopen);
@@ -59,7 +61,7 @@ export function ConsentBanner() {
             <p id="consent-title" className="text-sm font-semibold text-ink">Help us stock what you need</p>
             <p className="mt-1 text-xs leading-relaxed text-ink-600">
               With your permission we record which products and categories you view and what you search for on 20Mart, so we can stock
-              the right items. We never sell this data. Essential cookies for sign-in, your cart and delivery location are always on.{' '}
+              the right items, and which campaign link brought you here (kept for 30 days), so we can measure our marketing. We never sell this data. Essential cookies for sign-in, your cart and delivery location are always on.{' '}
               <Link href="/privacy#analytics" className="font-semibold text-brand-orange-600 underline">
                 Learn more
               </Link>

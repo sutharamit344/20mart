@@ -7,11 +7,14 @@
  * touch); plain visits never overwrite it. Sent only when the customer submits a pre-launch registration,
  * and the server drops it again unless that request carries analytics consent.
  *
+ * Consent is confirmed with the server once per page load (an outdated consent version counts as no
+ * consent), and nothing is written or read before that confirmation.
+ *
  * Without consent nothing is stored and any stored value is removed. This visit's own parameters are
  * held in memory only, so if the visitor allows analytics later on the same page load they can still be
  * recorded; earlier visits are never reconstructed.
  */
-import { analyticsAllowed, ATTRIBUTION_KEY, clearAttribution, CONSENT_CHANGED_EVENT } from './analytics';
+import { analyticsAllowed, ATTRIBUTION_KEY, clearAttribution, confirmConsent, consentConfirmed, CONSENT_CHANGED_EVENT } from './analytics';
 
 const TTL_MS = 30 * 24 * 3600 * 1000;
 
@@ -87,6 +90,12 @@ function persist() {
     clearAttribution();
     return;
   }
+  // Only once the server confirms consent for the CURRENT consent version (an outdated choice clears it).
+  void confirmConsent().then((ok) => (ok ? write() : clearAttribution()));
+}
+
+function write() {
+  if (!analyticsAllowed()) return clearAttribution();
   if (!visit || (stored() && !visit.hasUtm)) return;
   try {
     localStorage.setItem(ATTRIBUTION_KEY, JSON.stringify({ ...visit.a, at: Date.now() }));
@@ -98,10 +107,12 @@ function persist() {
 
 /** Stored attribution, only while analytics is allowed (otherwise it is removed and nothing is sent). */
 export function readAttribution(): Attribution | undefined {
-  if (!analyticsAllowed()) {
+  const ok = consentConfirmed();
+  if (ok === false) {
     clearAttribution();
     return undefined;
   }
+  if (ok !== true) return undefined; // not confirmed for the current consent version (yet): never sent
   const a = stored();
   if (!a) return undefined;
   const { at: _at, ...rest } = a;
