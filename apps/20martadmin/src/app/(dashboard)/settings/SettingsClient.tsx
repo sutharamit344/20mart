@@ -167,6 +167,7 @@ export function AnalyticsSettingsForm({ initial, version: initialVersion, canEdi
           ) : (
             <p className="text-2xs text-ink-400">Read-only (needs analytics.manage).</p>
           )}
+          <p className="text-2xs text-ink-400">Version {version}</p>
         </fieldset>
       </form>
     </Panel>

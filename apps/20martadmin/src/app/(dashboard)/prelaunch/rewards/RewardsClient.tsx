@@ -296,6 +296,7 @@ export function RewardSettingsForm({ initial, canEdit }: { initial: Settings; ca
               Save rules
             </Button>
           )}
+          <p className="text-2xs text-ink-400">Version {version}{!canEdit ? ' · read-only (needs prelaunch.rewards.configure)' : ''}</p>
         </fieldset>
       </form>
     </Panel>
