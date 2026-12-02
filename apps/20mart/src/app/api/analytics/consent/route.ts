@@ -5,7 +5,9 @@ import { customerRoute, parseJson } from '@20mart/server/next';
 export const dynamic = 'force-dynamic';
 
 /** Current analytics consent for this browser (no identifiers are issued by reading it). */
-export const GET = customerRoute({ auth: 'optional' }, async ({ req, customer }) => {
+// Read once per page load by consenting browsers; generous because many shoppers share a carrier IP.
+// When throttled the browser simply keeps no attribution for that page (fails closed).
+export const GET = customerRoute({ auth: 'optional', rateLimit: { key: 'analytics-consent-read', limit: 300, windowMs: 60_000 } }, async ({ req, customer }) => {
   const ctx = await trackingContext(req, customer?.id ?? null);
   const { consentVersion } = await getAnalyticsSettings();
   return { analytics: ctx.consent, version: consentVersion, browserOptOut: browserOptOut(req.headers) };

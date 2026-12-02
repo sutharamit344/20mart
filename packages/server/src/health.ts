@@ -49,6 +49,8 @@ export function productionConfigIssues(e = env()): ConfigIssue[] {
   if (!e.CRON_SECRET) add('error', 'CRON_SECRET', 'Scheduled jobs (payment expiry, email queue, maintenance) cannot be authenticated');
   else if (e.CRON_SECRET.length < 32) add('warning', 'CRON_SECRET', 'Use at least 32 random characters');
   if (!e.REVALIDATE_SECRET) add('warning', 'REVALIDATE_SECRET', 'Admin catalog edits will not refresh the storefront cache until it expires (60 s)');
+  if (!e.PRELAUNCH_PHONE_HASH_SECRET) add('warning', 'PRELAUNCH_PHONE_HASH_SECRET', 'Pre-launch phone hashes fall back to AUTH_SECRET; rotating AUTH_SECRET would weaken one-reward-per-number protection');
+  else if (e.PRELAUNCH_PHONE_HASH_SECRET === e.AUTH_SECRET) add('warning', 'PRELAUNCH_PHONE_HASH_SECRET', 'Must be a separate secret from AUTH_SECRET');
 
   const rz = [e.RAZORPAY_KEY_ID, e.RAZORPAY_KEY_SECRET, e.RAZORPAY_WEBHOOK_SECRET].filter(Boolean).length;
   if (rz > 0 && rz < 3) add('error', 'RAZORPAY_*', 'Razorpay is partially configured (key id, key secret and webhook secret are all required)');

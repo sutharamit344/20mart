@@ -402,6 +402,16 @@ describe('health check and production configuration review', () => {
     expect(warnings).toEqual(expect.arrayContaining(['DATABASE_URL', 'STORAGE_DRIVER']));
     expect(JSON.stringify(issues)).not.toContain('rzp_live_x');
   });
+
+  it('flags a missing or reused pre-launch phone-hash secret without printing it', () => {
+    const e = env();
+    const keys = (over: Partial<typeof e>) => productionConfigIssues({ ...e, ...over }).map((i) => i.key);
+    expect(keys({ PRELAUNCH_PHONE_HASH_SECRET: '' })).toContain('PRELAUNCH_PHONE_HASH_SECRET');
+    expect(keys({ PRELAUNCH_PHONE_HASH_SECRET: e.AUTH_SECRET })).toContain('PRELAUNCH_PHONE_HASH_SECRET');
+    const separate = 'p'.repeat(40);
+    expect(keys({ PRELAUNCH_PHONE_HASH_SECRET: separate })).not.toContain('PRELAUNCH_PHONE_HASH_SECRET');
+    expect(JSON.stringify(productionConfigIssues({ ...e, PRELAUNCH_PHONE_HASH_SECRET: e.AUTH_SECRET }))).not.toContain(e.AUTH_SECRET);
+  });
 });
 
 /* ───────────────────────────── Security headers ───────────────────────────── */
