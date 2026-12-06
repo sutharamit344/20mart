@@ -10,7 +10,7 @@ import type { StorefrontProductDetail } from '@20mart/shared';
 export const SITE_NAME = '20Mart';
 export const SITE_TAGLINE = 'Your Everyday Value Market';
 export const DEFAULT_DESCRIPTION =
-  'Useful household products, affordable prices, everyday convenience. Buy kitchenware, cleaning supplies and home essentials with fast doorstep delivery in Ahmedabad.';
+  'Useful household products, affordable prices, everyday convenience. Buy kitchenware, cleaning supplies and home essentials, delivered to your doorstep in Ahmedabad.';
 export const DEFAULT_OG_IMAGE = { url: '/logo/20mart-logo-white-bg.jpg', width: 1810, height: 840, alt: '20Mart – Your Everyday Value Market' };
 
 export const siteOrigin = () => new URL(env().APP_URL).origin;

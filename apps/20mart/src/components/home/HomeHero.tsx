@@ -8,7 +8,7 @@ import { HeroShowcase } from "./HeroShowcase";
  * Home hero: solid brand green, one primary CTA, factual delivery/price notes (the same ones shown in the
  * header and the shipping policy), and a quiet showcase of real in-stock products in a single row.
  */
-export function HomeHero({ products }: { products: StorefrontProduct[] }) {
+export function HomeHero({ products, orderingPaused = false }: { products: StorefrontProduct[]; orderingPaused?: boolean }) {
   return (
     <section
       className="mx-auto max-w-7xl sm:px-6"
@@ -49,7 +49,7 @@ export function HomeHero({ products }: { products: StorefrontProduct[] }) {
             <ul className="flex flex-wrap gap-x-5 gap-y-1 pt-0.5 text-xs text-white/80">
               <li className="flex items-center gap-1.5">
                 <Truck className="h-4 w-4 text-brand-orange-300" aria-hidden />
-                Free delivery above ₹199
+                {orderingPaused ? "Ordering is temporarily paused" : "Free delivery above ₹199"}
               </li>
               <li className="flex items-center gap-1.5">
                 <Tag className="h-4 w-4 text-brand-orange-300" aria-hidden />

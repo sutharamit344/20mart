@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { PackageSearch } from 'lucide-react';
 import { EmptyState } from '@20mart/ui';
 import { SectionHeader } from '../components/SectionHeader';
-import { getCategories, getHomepageCampaigns, getPopular, getPricePoints, getProducts } from '../lib/catalog';
+import { getCategories, getHomepageCampaigns, getOrderingState, getPopular, getPricePoints, getProducts } from '../lib/catalog';
 import { CampaignBanners, type HomeCampaign } from '../components/campaigns/CampaignBanners';
 import { CategoryStrip } from '../components/CategoryStrip';
 import { HomeHero } from '../components/home/HomeHero';
@@ -60,7 +60,7 @@ async function loadHome() {
 }
 
 export default async function HomePage() {
-  const { categories, trending, newest, deals, pricePoints, campaigns, heroProducts, error } = await loadHome();
+  const [{ categories, trending, newest, deals, pricePoints, campaigns, heroProducts, error }, ordering] = await Promise.all([loadHome(), getOrderingState()]);
 
   return (
     <>
@@ -71,7 +71,7 @@ export default async function HomePage() {
       {/* Category chips + hero (shared components) */}
       <div className="space-y-3 pt-3">
         <CategoryStrip categories={categories} />
-        <HomeHero products={heroProducts} />
+        <HomeHero products={heroProducts} orderingPaused={ordering.paused} />
       </div>
 
       {/* Live campaigns from the admin (never inactive, scheduled or expired) */}
