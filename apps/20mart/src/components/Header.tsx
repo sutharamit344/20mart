@@ -268,7 +268,7 @@ const HeaderSearch: React.FC<{
   );
 };
 
-export const Header: React.FC<{ categories: HeaderCategory[] }> = ({ categories }) => {
+export const Header: React.FC<{ categories: HeaderCategory[]; orderingPaused?: boolean }> = ({ categories, orderingPaused = false }) => {
   const router = useRouter();
   const pathname = usePathname();
   const { cartCount, wishlist, user, searchQuery, setSearchQuery } = useStore();
@@ -357,9 +357,14 @@ export const Header: React.FC<{ categories: HeaderCategory[] }> = ({ categories 
         <div className="mx-auto flex h-8 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           <LocationButton tone="dark" className="max-w-full md:max-w-xs" />
           <div className="hidden items-center gap-4 md:flex">
-            <span>
-              Free delivery on orders above <span className="font-semibold text-white">₹199</span>
-            </span>
+            {/* No free-delivery promise while ordering is closed store-wide (lib/catalog getOrderingState). */}
+            {orderingPaused ? (
+              <span>Ordering is temporarily paused</span>
+            ) : (
+              <span>
+                Free delivery on orders above <span className="font-semibold text-white">₹199</span>
+              </span>
+            )}
             <span className="h-3 w-px bg-white/20" aria-hidden />
             <Link href="/about" className="hover:text-white">
               Why 20Mart?

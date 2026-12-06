@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { resolveImageSrc } from '@20mart/ui';
 import Link from 'next/link';
 import Image from 'next/image';
-import { formatPaise, PAYMENT_STATUS_LABEL } from '@20mart/shared';
+import { customerPaymentLabel, formatPaise } from '@20mart/shared';
 import { listCustomerOrders } from '@20mart/server';
 import { getCurrentCustomer } from '@20mart/server/next';
 import { ChevronRight, ShoppingBag } from 'lucide-react';
@@ -56,7 +56,7 @@ export default async function MyOrdersPage(props: { searchParams: Promise<{ page
                   <div className="flex items-center gap-1 text-right">
                     <div>
                       <p className="text-sm font-bold text-ink">{formatPaise(o.totalPaise)}</p>
-                      <p className="text-2xs text-ink-500">{PAYMENT_STATUS_LABEL[o.paymentStatus]}</p>
+                      <p className="text-2xs text-ink-500">{customerPaymentLabel(o)}</p>
                     </div>
                     <ChevronRight className="h-4 w-4 text-ink-400" />
                   </div>

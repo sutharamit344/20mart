@@ -21,13 +21,19 @@ const Column: React.FC<{ title: string; children: React.ReactNode }> = ({ title,
   </div>
 );
 
-export const Footer: React.FC<{ categories: { name: string; slug: string }[] }> = ({ categories }) => {
+export const Footer: React.FC<{ categories: { name: string; slug: string }[]; orderingPaused?: boolean }> = ({
+  categories,
+  orderingPaused = false,
+}) => {
+  const pillars = orderingPaused
+    ? PILLARS.map((p) => (p.title === 'Home Delivery' ? { ...p, text: 'Ordering is temporarily paused' } : p))
+    : PILLARS;
   return (
     <footer className="mt-10 border-t border-line bg-surface sm:mt-14">
       {/* Value pillars */}
       <div className="border-b border-line-subtle">
         <ul className="mx-auto grid max-w-7xl grid-cols-2 gap-x-4 gap-y-4 px-4 py-5 sm:px-6 md:grid-cols-4">
-          {PILLARS.map(({ icon: Icon, title, text }) => (
+          {pillars.map(({ icon: Icon, title, text }) => (
             <li key={title} className="flex items-center gap-3">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-green-50 text-brand-green">
                 <Icon className="h-[18px] w-[18px]" aria-hidden />

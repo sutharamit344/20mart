@@ -3,6 +3,7 @@ import { adminOrderListQuery, listAdminOrders, orderStatusLabel, warehouseOption
 import { requireAdminPage } from '@20mart/server/next';
 import { AccessDenied, formatINR, PageHeader, Pagination, Panel, StatusBadge, Table, TableEmpty, TBody, Td, Th, THead } from '../../../components/ui';
 import { FilterBar } from '../../../components/FilterBar';
+import { displayPaymentStatus } from '@20mart/shared';
 import { DateRange } from './DateRange';
 
 const STATUSES = ['PENDING', 'CONFIRMED', 'PROCESSING', 'PACKED', 'READY_FOR_DISPATCH', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED', 'FAILED'] as const;
@@ -59,7 +60,10 @@ export default async function OrdersPage(props: { searchParams: Promise<Record<s
                 <Td className="whitespace-nowrap text-ink-500">{o.createdAt.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}</Td>
                 <Td className="text-right font-bold text-ink">{formatINR(o.totalPaise)}</Td>
                 <Td>
-                  <StatusBadge status={o.paymentStatus === 'PAID' ? 'ACTIVE' : o.paymentStatus === 'FAILED' ? 'OUT' : o.paymentStatus.includes('REFUND') ? 'LOW' : 'DRAFT'} label={label(o.paymentStatus)} />
+                  {(() => {
+                    const ps = displayPaymentStatus(o);
+                    return <StatusBadge status={ps === 'PAID' ? 'ACTIVE' : ps === 'FAILED' ? 'OUT' : ps.includes('REFUND') ? 'LOW' : 'DRAFT'} label={label(ps)} />;
+                  })()}
                 </Td>
                 <Td>
                   <StatusBadge status={o.status === 'DELIVERED' ? 'ACTIVE' : o.status === 'CANCELLED' || o.status === 'FAILED' ? 'OUT' : 'FEATURED'} label={orderStatusLabel(o.status)} />

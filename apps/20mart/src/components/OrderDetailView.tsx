@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Modal, resolveImageSrc } from '@20mart/ui';
 import { useRouter } from 'next/navigation';
-import { FULFILMENT_STEPS, formatPaise, PAYMENT_STATUS_LABEL, type OrderStatusCode, type PaymentStatusCode } from '@20mart/shared';
+import { customerPaymentLabel, displayPaymentStatus, FULFILMENT_STEPS, formatPaise, type OrderStatusCode, type PaymentStatusCode } from '@20mart/shared';
 import { Check, ChevronRight, CreditCard, Loader2, MapPin, Package, XCircle } from 'lucide-react';
 import { storeApi, useStore } from '../lib/store';
 import { payWithRazorpay, type CheckoutPaymentParams } from '../lib/razorpay';
@@ -114,14 +114,14 @@ export function OrderDetailView({ order, autoPay = false }: { order: CustomerOrd
             <div className="mt-0.5 flex items-center gap-1.5 sm:justify-end">
               <span
                 className={`inline-flex rounded-full px-2 py-0.5 text-2xs font-bold ${
-                  order.paymentStatus === 'PAID'
+                  displayPaymentStatus(order) === 'PAID'
                     ? 'bg-success-soft text-success'
-                    : order.paymentStatus === 'FAILED'
+                    : displayPaymentStatus(order) === 'FAILED'
                     ? 'bg-danger-soft text-danger'
                     : 'bg-surface-muted text-ink-600'
                 }`}
               >
-                {PAYMENT_STATUS_LABEL[order.paymentStatus]}
+                {customerPaymentLabel(order)}
               </span>
             </div>
           </div>

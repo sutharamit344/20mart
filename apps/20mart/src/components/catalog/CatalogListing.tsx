@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Breadcrumb } from '@20mart/ui';
 import { PackageSearch } from 'lucide-react';
 import { captureException, type PublicProductQuery } from '@20mart/server';
-import { getBrands, getCategories, getPricePoints, getProducts } from '../../lib/catalog';
+import { getBrands, getCategories, getOrderingState, getPricePoints, getProducts } from '../../lib/catalog';
 import { ProductGrid } from '../StoreProductCard';
 import { ActiveFilters, CatalogPagination, FilterSidebar, MobileFilterButton, SortSelect } from './CatalogControls';
 import { PRICE_BUCKETS } from './price-buckets';
@@ -70,6 +70,9 @@ export async function CatalogListing({
     captureException(e, 'db.catalog_unavailable', { category: 'db', what: 'catalog listing' });
   }
   const total = result?.total ?? 0;
+  // Don't promise doorstep delivery while ordering is closed store-wide (same rule as the cart; pages refresh
+  // within ~1 min). Pre-launch with delivery off promises nothing either way.
+  const ordering = await getOrderingState();
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filterProps = {
     categories: categories.map((c) => ({ slug: c.slug, name: c.name, productCount: c.productCount })),
@@ -89,7 +92,9 @@ export async function CatalogListing({
         <div className="min-w-0">
           <h1 className="break-words text-lg font-semibold text-ink sm:text-xl">{title}</h1>
           <p className="mt-0.5 text-xs text-ink-500">
-            {subtitle ? subtitle(total) : `${total} item${total === 1 ? '' : 's'} available for doorstep delivery`}
+            {subtitle
+              ? subtitle(total)
+              : `${total} item${total === 1 ? '' : 's'}${ordering.paused ? ' · ordering is temporarily paused' : ordering.delivery ? ' available for doorstep delivery' : ''}`}
           </p>
         </div>
         <Suspense>

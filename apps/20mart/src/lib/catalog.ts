@@ -11,8 +11,11 @@ import {
   listPublicProducts,
   listLiveCampaigns,
   captureException,
+  enabledPaymentMethods,
+  getStoreSettings,
   type PublicProductQuery,
 } from '@20mart/server';
+import { isOrderingPaused } from '@20mart/shared';
 
 /**
  * Storefront data access. Reads are cached for a short window and refreshed
@@ -51,6 +54,27 @@ export const getRelated = unstable_cache(
 export const getBrands = unstable_cache(async () => listPublicBrands(), ['public-brands'], { revalidate: REVALIDATE, tags: ['catalog'] });
 export const getPricePoints = unstable_cache(async () => listPublicPricePoints(), ['public-price-points'], { revalidate: REVALIDATE, tags: ['catalog'] });
 export const getPopular = unstable_cache(async (limit: number) => listPopularProducts(limit), ['public-popular'], { revalidate: 300, tags: ['catalog'] });
+
+/**
+ * Store-wide ordering state for server-rendered messaging (header strip, catalog subtitle), using the same
+ * shared rule as the cart. `delivery`: delivery is switched on. Cached for a minute; a DB outage reports
+ * "open" so pages still render (the server refuses orders regardless).
+ */
+export const getOrderingState = unstable_cache(
+  async () => {
+    try {
+      const s = await getStoreSettings();
+      return {
+        paused: isOrderingPaused({ deliveryEnabled: s.deliveryEnabled, paymentMethods: enabledPaymentMethods(s), prelaunchMode: s.prelaunchMode }),
+        delivery: s.deliveryEnabled,
+      };
+    } catch {
+      return { paused: false, delivery: true };
+    }
+  },
+  ['ordering-state'],
+  { revalidate: REVALIDATE }
+);
 
 /** Header categories; never let a DB outage break every page. */
 export async function getHeaderCategories() {

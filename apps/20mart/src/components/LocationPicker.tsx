@@ -186,7 +186,13 @@ export const LocationButton: React.FC<{ tone?: 'dark' | 'light'; className?: str
       <span className={`truncate font-semibold ${tone === 'dark' ? 'text-white' : 'text-ink'} hover:underline`}>
         {!ready ? '…' : label ?? 'Select location'}
       </span>
-      {off && <span className={`shrink-0 rounded-full px-1.5 py-px text-2xs font-bold ${tone === 'dark' ? 'bg-danger text-white' : 'bg-danger-soft text-danger'}`}>Not serviceable</span>}
+      {off &&
+        (serviceability.code === 'DISABLED' ? (
+          // Store-wide pause (delivery switched off): not a problem with the shopper's PIN code.
+          <span className={`shrink-0 rounded-full px-1.5 py-px text-2xs font-bold ${tone === 'dark' ? 'bg-white/15 text-white' : 'bg-surface-muted text-ink-700'}`}>Ordering paused</span>
+        ) : (
+          <span className={`shrink-0 rounded-full px-1.5 py-px text-2xs font-bold ${tone === 'dark' ? 'bg-danger text-white' : 'bg-danger-soft text-danger'}`}>Not serviceable</span>
+        ))}
     </button>
   );
 };

@@ -6,6 +6,7 @@ import { Package } from 'lucide-react';
 import { requireAdminPage } from '@20mart/server/next';
 import { AccessDenied, formatINR, PageHeader, Panel, StatCard, StatusBadge, Table, TableEmpty, TBody, Td, Th, THead } from '../../../../components/ui';
 import { CustomerStatus } from './CustomerStatus';
+import { displayPaymentStatus } from '@20mart/shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -130,7 +131,7 @@ export default async function CustomerDetailPage(props: { params: Promise<{ id: 
                   </Td>
                   <Td className="text-ink-500">{day(o.createdAt)}</Td>
                   <Td className="text-right tabular-nums">{formatINR(o.totalPaise)}</Td>
-                  <Td>{o.paymentStatus.charAt(0) + o.paymentStatus.slice(1).toLowerCase().replace(/_/g, ' ')}</Td>
+                  <Td>{((ps) => ps.charAt(0) + ps.slice(1).toLowerCase().replace(/_/g, ' '))(displayPaymentStatus(o))}</Td>
                   <Td>{orderStatusLabel(o.status)}</Td>
                 </tr>
               ))}

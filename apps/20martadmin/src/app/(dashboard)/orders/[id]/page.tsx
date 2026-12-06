@@ -6,6 +6,7 @@ import { getAdminOrder, orderStatusLabel } from '@20mart/server';
 import { requireAdminPage } from '@20mart/server/next';
 import { AccessDenied, formatINR, Panel, StatusBadge } from '../../../../components/ui';
 import { OrderActions } from './OrderActions';
+import { displayPaymentStatus } from '@20mart/shared';
 
 const dt = (d: Date) => d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
 const label = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, ' ');
@@ -26,7 +27,7 @@ export default async function AdminOrderPage(props: { params: Promise<{ id: stri
         </Link>
         <h1 className="font-mono text-base sm:text-lg font-extrabold text-ink">{o.orderNumber}</h1>
         <StatusBadge status={o.status === 'DELIVERED' ? 'ACTIVE' : o.status === 'CANCELLED' || o.status === 'FAILED' ? 'OUT' : 'FEATURED'} label={orderStatusLabel(o.status)} />
-        <StatusBadge status={o.paymentStatus === 'PAID' ? 'ACTIVE' : 'DRAFT'} label={label(o.paymentStatus)} />
+        <StatusBadge status={o.paymentStatus === 'PAID' ? 'ACTIVE' : displayPaymentStatus(o) === 'FAILED' ? 'OUT' : 'DRAFT'} label={label(displayPaymentStatus(o))} />
         <span className="text-xs text-ink-500">{dt(o.createdAt)}</span>
       </div>
 

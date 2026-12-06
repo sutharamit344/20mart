@@ -4,13 +4,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Breadcrumb, resolveImageSrc } from '@20mart/ui';
-import { formatPaise, type CartLine } from '@20mart/shared';
-import { AlertTriangle, ArrowLeft, ArrowRight, ClipboardList, Loader2, MapPin, Minus, Plus, ShieldCheck, ShoppingBag, Trash2, Truck } from 'lucide-react';
+import { formatPaise, isOrderingPaused, type CartLine } from '@20mart/shared';
+import { AlertTriangle, ArrowLeft, ArrowRight, ClipboardList, MapPin, Minus, Plus, ShieldCheck, Trash2, Truck } from 'lucide-react';
 import { storeApi, useStore } from '../../lib/store';
 import { useLocation } from '../../lib/location';
 import { ServiceabilityNote } from '../../components/LocationPicker';
 import { CouponBox } from '../../components/CouponBox';
 import { track } from '../../lib/analytics';
+import { EmptyCart } from '../../components/EmptyCart';
 
 interface StoreInfo {
   deliveryEnabled: boolean;
@@ -71,39 +72,10 @@ export default function CartPage() {
     track('CART_VIEWED');
   }, [cartReady]);
 
-  if (!cartReady) {
-    return (
-      <div className="mx-auto flex max-w-7xl items-center justify-center px-4 py-20 text-sm text-ink-500" aria-busy="true">
-        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading your cart…
-      </div>
-    );
-  }
-
-  if (!cart.lines.length) {
-    return (
-      <div className="mx-auto max-w-md px-4 py-16 text-center">
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-orange-50 text-brand-orange">
-          <ShoppingBag className="h-7 w-7" aria-hidden />
-        </div>
-        <h1 className="text-lg font-semibold text-ink">Your cart is empty</h1>
-        <p className="mt-1 text-sm text-ink-500">Everyday essentials from ₹20 are waiting for you.</p>
-        <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <Link
-            href="/shop"
-            className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-brand-orange px-5 text-sm font-semibold text-white shadow-sm hover:bg-brand-orange-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 focus-visible:ring-offset-2"
-          >
-            Start shopping <ArrowRight className="h-4 w-4" />
-          </Link>
-          <Link
-            href="/deals"
-            className="inline-flex h-11 items-center rounded-xl border border-line-strong bg-surface px-5 text-sm font-semibold text-ink-700 hover:bg-surface-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/50"
-          >
-            Daily deals
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  // Loading and empty use the SAME layout (EmptyCart), so the page height does not change when an empty
+  // cart finishes loading — the footer used to jump down (CLS 0.267 on desktop).
+  if (!cartReady) return <EmptyCart loading />;
+  if (!cart.lines.length) return <EmptyCart />;
 
   const freeAt = info?.freeDeliveryThresholdPaise ?? 0;
   const toFree = Math.max(0, freeAt - cart.subtotalPaise);
@@ -111,7 +83,10 @@ export default function CartPage() {
   const prelaunch = !!info?.prelaunchMode;
   const belowMin = info && !prelaunch ? cart.subtotalPaise < info.minOrderPaise : false;
   const progress = freeAt ? Math.min(100, Math.round((cart.subtotalPaise / freeAt) * 100)) : 100;
-  const canCheckout = !cart.hasIssues && !belowMin && cart.subtotalPaise > 0;
+  // Ordering closed store-wide (delivery switched off or no payment method enabled). The server refuses
+  // such orders anyway; this only tells the shopper before they reach checkout.
+  const orderingPaused = isOrderingPaused(info);
+  const canCheckout = !cart.hasIssues && !belowMin && cart.subtotalPaise > 0 && !orderingPaused;
   const guest = authStatus !== 'authenticated';
   const discount = prelaunch ? 0 : cart.discountPaise;
 
@@ -162,7 +137,16 @@ export default function CartPage() {
           ) : (
             <CartLocation />
           )}
-          {freeAt > 0 && !prelaunch && (
+          {orderingPaused && (
+            <div role="status" data-testid="ordering-paused" className={`${panel} flex items-start gap-2 p-3 text-sm text-ink-700`}>
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
+              <span>
+                <b className="font-semibold text-ink">Ordering is temporarily paused.</b> Your cart is saved — you can check out as soon as ordering reopens.
+              </span>
+            </div>
+          )}
+          {/* No free-delivery progress while paused: nothing can be delivered, so the target would mislead. */}
+          {freeAt > 0 && !prelaunch && !orderingPaused && (
             <div className={`${panel} p-3`}>
               <div className="flex items-center gap-2 text-sm text-ink-700">
                 <Truck className="h-4 w-4 shrink-0 text-brand-green" aria-hidden />
@@ -241,7 +225,7 @@ export default function CartPage() {
                 <dd className="font-medium tabular-nums text-success">−{formatPaise(discount)}</dd>
               </div>
             )}
-            {!prelaunch && (
+            {!prelaunch && !orderingPaused && (
               <div className="flex justify-between">
                 <dt className="text-ink-500">Delivery</dt>
                 <dd className="text-ink-700">{info && toFree === 0 ? <span className="font-medium text-success">Free</span> : 'Calculated at checkout'}</dd>
@@ -249,21 +233,25 @@ export default function CartPage() {
             )}
           </dl>
           {!prelaunch && <CouponBox />}
-          {belowMin && info && (
+          {belowMin && info && !orderingPaused && (
             <p role="alert" className="rounded-lg bg-warning-soft px-3 py-2 text-xs font-medium text-warning">
               Minimum order value is {formatPaise(info.minOrderPaise)}.
             </p>
           )}
           <div className="flex items-baseline justify-between border-t border-line-subtle pt-3">
-            <span className="text-sm font-semibold text-ink">{prelaunch ? 'List value' : 'Estimated total'}</span>
+            <span className="text-sm font-semibold text-ink">{prelaunch ? 'List value' : orderingPaused ? 'Items total' : 'Estimated total'}</span>
             <span className="text-lg font-bold tabular-nums text-ink">{formatPaise(cart.subtotalPaise - discount)}</span>
           </div>
           <div className="hidden md:block">
-            <CheckoutButton enabled={canCheckout} guest={guest} prelaunch={prelaunch} />
+            <CheckoutButton enabled={canCheckout} guest={guest} prelaunch={prelaunch} paused={orderingPaused} />
           </div>
           <p className="flex items-start gap-1.5 text-2xs text-ink-500">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-brand-green" aria-hidden />{' '}
-            {prelaunch ? 'No payment is collected and no order is placed.' : 'Final prices and delivery charges are confirmed at checkout.'}
+            {prelaunch
+              ? 'No payment is collected and no order is placed.'
+              : orderingPaused
+                ? 'No order can be placed right now.'
+                : 'Final prices and delivery charges are confirmed at checkout.'}
           </p>
         </aside>
       </div>
@@ -276,7 +264,7 @@ export default function CartPage() {
             <p className="text-base font-bold tabular-nums text-ink">{formatPaise(cart.subtotalPaise - discount)}</p>
           </div>
           <div className="max-w-[220px] flex-1">
-            <CheckoutButton enabled={canCheckout} guest={guest} prelaunch={prelaunch} />
+            <CheckoutButton enabled={canCheckout} guest={guest} prelaunch={prelaunch} paused={orderingPaused} />
           </div>
         </div>
       </div>
@@ -284,13 +272,13 @@ export default function CartPage() {
   );
 }
 
-function CheckoutButton({ enabled, guest, prelaunch = false }: { enabled: boolean; guest: boolean; prelaunch?: boolean }) {
+function CheckoutButton({ enabled, guest, prelaunch = false, paused = false }: { enabled: boolean; guest: boolean; prelaunch?: boolean; paused?: boolean }) {
   const href = prelaunch ? '/prelaunch' : guest ? '/auth?returnTo=/checkout' : '/checkout';
   const cls = 'flex h-11 w-full items-center justify-center gap-1.5 rounded-xl text-sm font-semibold transition-colors';
   if (!enabled) {
     return (
       <span className={`${cls} cursor-not-allowed bg-surface-muted text-ink-400`} aria-disabled="true">
-        {prelaunch ? 'Save my shopping list' : 'Checkout'}
+        {prelaunch ? 'Save my shopping list' : paused ? 'Ordering paused' : 'Checkout'}
       </span>
     );
   }

@@ -42,7 +42,19 @@ export async function listAdminOrders(raw: unknown) {
   await expireStaleReservations().catch(() => undefined);
   const where: Prisma.OrderWhereInput = {
     ...(query.status ? { status: query.status } : {}),
-    ...(query.paymentStatus ? { paymentStatus: query.paymentStatus } : {}),
+    // Filter by the payment status as displayed (displayPaymentStatus): a cancelled order whose payment
+    // was never collected counts as FAILED, not PENDING. AND keeps it independent of the status filter.
+    ...(query.paymentStatus
+      ? {
+          AND: [
+            query.paymentStatus === 'FAILED'
+              ? { OR: [{ paymentStatus: 'FAILED' as const }, { status: 'CANCELLED' as const, paymentStatus: 'PENDING' as const }] }
+              : query.paymentStatus === 'PENDING'
+                ? { paymentStatus: 'PENDING' as const, status: { not: 'CANCELLED' as const } }
+                : { paymentStatus: query.paymentStatus },
+          ],
+        }
+      : {}),
     ...(query.warehouseId ? { fulfillmentWarehouseId: query.warehouseId } : {}),
     ...(query.from || query.to
       ? {

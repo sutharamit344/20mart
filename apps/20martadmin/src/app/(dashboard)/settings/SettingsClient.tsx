@@ -12,7 +12,7 @@ const parsePins = (s: string) => [...new Set(s.split(/[\s,]+/).map((x) => x.trim
 const PIN = /^[1-9]\d{5}$/;
 
 /** Pre-launch mode switch (the same store setting as Delivery & payments). */
-export function PrelaunchModeToggle({ initial, canEdit }: { initial: boolean; canEdit: boolean }) {
+export function PrelaunchModeToggle({ initial, canEdit, orderingOpen = true }: { initial: boolean; canEdit: boolean; orderingOpen?: boolean }) {
   const router = useRouter();
   const { showToast } = useAdmin();
   const [on, setOn] = useState(initial);
@@ -35,7 +35,11 @@ export function PrelaunchModeToggle({ initial, canEdit }: { initial: boolean; ca
       <label className={`flex items-start gap-2.5 text-xs ${!canEdit ? 'opacity-70' : ''}`}>
         <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand-green" checked={on} disabled={!canEdit || busy} onChange={(e) => save(e.target.checked)} />
         <span>
-          <span className="block font-semibold text-ink">{on ? 'ON — customers save shopping lists; real ordering is refused' : 'OFF — normal ordering'}</span>
+          <span className="block font-semibold text-ink">{on
+              ? 'ON — customers save shopping lists; real ordering is refused'
+              : orderingOpen
+                ? 'OFF — normal ordering'
+                : 'OFF — ordering is currently closed (delivery or payment is off under Delivery & payments)'}</span>
           <span className="text-2xs text-ink-500">Takes effect immediately. Product pages may take up to a minute to refresh.</span>
         </span>
       </label>

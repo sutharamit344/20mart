@@ -34,6 +34,17 @@ export function ConsentBanner() {
     return () => window.removeEventListener(CONSENT_EVENT, reopen);
   }, []);
 
+  // Keyboard: Escape closes the banner when it was reopened from "Privacy choices" (a choice already
+  // exists). A first-time question stays until the shopper picks one of the two equal options.
+  useEffect(() => {
+    if (!open || !manual) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, manual]);
+
   if (!open) return null;
 
   const choose = async (allow: boolean) => {
@@ -51,15 +62,18 @@ export function ConsentBanner() {
   };
 
   return (
-    <div role="dialog" aria-modal="false" aria-labelledby="consent-title" className="fixed inset-x-3 bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.5rem)] [body:has([data-mobile-action-bar])_&]:bottom-[calc(7rem+env(safe-area-inset-bottom)+0.5rem)] z-50 animate-pop-in md:inset-x-auto md:bottom-4 md:right-4 md:w-[380px]">
-      <div className="max-h-[calc(100dvh-10rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-4 shadow-pop">
+    <div role="dialog" aria-modal="false" aria-labelledby="consent-title" aria-describedby="consent-desc" className="fixed inset-x-3 bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.5rem)] [body:has([data-mobile-action-bar])_&]:bottom-[calc(7rem+env(safe-area-inset-bottom)+0.5rem)] z-50 animate-pop-in md:inset-x-auto md:bottom-4 md:left-4 md:w-[380px]">
+      {/* Desktop: bottom-LEFT, so it never sits on the right-hand order summary (sticky checkout button on
+          /cart and /checkout) or on toasts, which appear bottom-right. */}
+      <div className="max-h-[calc(100dvh-10rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-3 shadow-pop sm:p-4">
         <div className="flex items-start gap-3">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-cream text-brand-orange">
+          {/* Decorative; hidden on phones so the text gets the full width (shorter banner). */}
+          <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-cream text-brand-orange sm:flex">
             <BarChart3 className="h-4 w-4" aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
             <p id="consent-title" className="text-sm font-semibold text-ink">Help us stock what you need</p>
-            <p className="mt-1 text-xs leading-relaxed text-ink-600">
+            <p id="consent-desc" className="mt-1 text-xs leading-snug text-ink-600 sm:leading-relaxed">
               With your permission we record which products and categories you view and what you search for on 20Mart, so we can stock
               the right items, and which campaign link brought you here (kept for 30 days), so we can measure our marketing. We never sell this data. Essential cookies for sign-in, your cart and delivery location are always on.{' '}
               <Link href="/privacy#analytics" className="font-semibold text-brand-orange-600 underline">
@@ -82,7 +96,7 @@ export function ConsentBanner() {
             </button>
           )}
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className="mt-2.5 grid grid-cols-2 gap-2 sm:mt-3">
           <button
             type="button"
             disabled={busy}

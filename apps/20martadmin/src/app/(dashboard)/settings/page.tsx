@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { env, getAnalyticsSettings, getConfigSection, getRewardSettings, getStoreSettings, listConfigHistory } from '@20mart/server';
+import { enabledPaymentMethods, env, getAnalyticsSettings, getConfigSection, getRewardSettings, getStoreSettings, listConfigHistory } from '@20mart/server';
 import { requireAdminPage } from '@20mart/server/next';
+import { isOrderingPaused } from '@20mart/shared';
 import { AccessDenied, PageHeader, Panel, Table, TableEmpty, TBody, Td, Th, THead } from '../../../components/ui';
 import { RewardSettingsForm } from '../prelaunch/rewards/RewardsClient';
 import { AnalyticsSettingsForm, CampaignLinkBuilder, LaunchTargetForm, PrelaunchModeToggle } from './SettingsClient';
@@ -63,7 +64,7 @@ async function PrelaunchTab({ canUpdate }: { canUpdate: boolean }) {
   const [store, target] = await Promise.all([getStoreSettings(), getConfigSection('prelaunch_target')]);
   return (
     <div className="space-y-3 sm:space-y-4">
-      <PrelaunchModeToggle initial={store.prelaunchMode} canEdit={canUpdate} />
+      <PrelaunchModeToggle initial={store.prelaunchMode} canEdit={canUpdate} orderingOpen={!isOrderingPaused({ deliveryEnabled: store.deliveryEnabled, paymentMethods: enabledPaymentMethods(store) })} />
       <LaunchTargetForm initial={target.values} version={target.version} canEdit={canUpdate} />
     </div>
   );

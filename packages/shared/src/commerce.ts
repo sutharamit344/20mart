@@ -101,6 +101,30 @@ export const PAYMENT_STATUS_LABEL: Record<PaymentStatusCode, string> = {
   REFUNDED: 'Refunded',
 };
 
+/**
+ * Payment status to SHOW for an order. Payment rows are the source of truth: cancelling an order
+ * marks its pending payment rows FAILED ("Order cancelled") but leaves the order's own summary
+ * field at PENDING, so a cancelled order would otherwise read "pending" forever. A cancelled order
+ * can never be paid, so it is shown as FAILED. Display only — stored values are not changed.
+ */
+export function displayPaymentStatus(o: { status: string; paymentStatus: PaymentStatusCode }): PaymentStatusCode {
+  return o.status === 'CANCELLED' && o.paymentStatus === 'PENDING' ? 'FAILED' : o.paymentStatus;
+}
+
+/**
+ * Ordering closed store-wide: delivery switched off or no payment method enabled (outside pre-launch,
+ * where the cart is a shopping list). The server refuses such orders regardless; this drives messaging only.
+ */
+export function isOrderingPaused(info: { deliveryEnabled: boolean; paymentMethods: readonly string[]; prelaunchMode?: boolean } | null | undefined): boolean {
+  return !!info && !info.prelaunchMode && (!info.deliveryEnabled || info.paymentMethods.length === 0);
+}
+
+/** Customer wording: a cancelled order that was never paid was simply not charged (not a failed payment). */
+export function customerPaymentLabel(o: { status: string; paymentStatus: PaymentStatusCode }): string {
+  const s = displayPaymentStatus(o);
+  return o.status === 'CANCELLED' && s === 'FAILED' ? 'Not charged' : PAYMENT_STATUS_LABEL[s];
+}
+
 export const INDIAN_STATE_NAMES = [
   'Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh',
   'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir',
