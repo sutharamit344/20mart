@@ -57,6 +57,15 @@ export function PhoneSignIn({
     return () => clearTimeout(t);
   }, [cooldown]);
 
+  useEffect(() => {
+    if (step !== 'otp' || sending || verifying) return;
+    const id = requestAnimationFrame(() => {
+      inputs.current[0]?.focus();
+      cardTop.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); // keep the boxes above the mobile keyboard
+    });
+    return () => cancelAnimationFrame(id);
+  }, [step, sending, verifying]);
+
   const request = async () => {
     if (inFlight.current) return;
     setTouched(true);
@@ -69,10 +78,6 @@ export function PhoneSignIn({
       setDigits(Array(OTP_LENGTH).fill(''));
       setCooldown(RESEND_SECONDS);
       setStep('otp');
-      requestAnimationFrame(() => {
-        inputs.current[0]?.focus();
-        cardTop.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); // keep the boxes above the mobile keyboard
-      });
     } catch (e) {
       setError(e instanceof PhoneAuthError ? e.message : 'Something went wrong. Please try again.');
     } finally {
@@ -236,6 +241,7 @@ export function PhoneSignIn({
                 inputMode="numeric"
                 pattern="[0-9]*"
                 autoComplete={i === 0 ? 'one-time-code' : 'off'}
+                autoFocus={i === 0}
                 aria-label={`Digit ${i + 1}`}
                 value={d}
                 maxLength={i === 0 ? OTP_LENGTH : 1}
