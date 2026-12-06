@@ -105,6 +105,7 @@ describe('checkout-unavailable messaging', () => {
     expect(listing).toMatch(/ordering\.paused \? ' · ordering is temporarily paused' : ordering\.delivery \? ' available for doorstep delivery'/);
     const layout = readFileSync(path.join(STOREFRONT, 'app/layout.tsx'), 'utf8');
     expect(layout).toContain('orderingPaused={ordering.paused}');
+    expect(layout.match(/<Footer\b/g) ?? []).toHaveLength(1);
     const header = readFileSync(path.join(STOREFRONT, 'components/Header.tsx'), 'utf8');
     expect(header).toMatch(/orderingPaused \? \([\s\S]{0,80}Ordering is temporarily paused[\s\S]{0,200}Free delivery on orders above/);
     const footer = readFileSync(path.join(STOREFRONT, 'components/Footer.tsx'), 'utf8');

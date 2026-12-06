@@ -129,7 +129,6 @@ export default async function RootLayout({
             </SiteChrome>
             <main className="flex-1">{children}</main>
             <SiteChrome>
-              <Footer categories={categories} />
               <Footer
                 categories={categories}
                 orderingPaused={ordering.paused}
