@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTVerifyGetKey } from 'jose';
 import { prisma } from '@20mart/database';
@@ -7,6 +7,8 @@ import { createAddress } from '../src/addresses';
 import { applyCouponToCart, listCoupons, listCustomerCoupons, updateCoupon } from '../src/coupons';
 import { cancelOrderCore, expireStaleReservations, markPaymentCaptured, placeOrder } from '../src/orders';
 import { createRazorpayProvider, setPaymentProviderForTests } from '../src/payments';
+import { setEmailProviderForTests } from '../src/email/provider';
+import { dispatchEmail } from '../src/notifications';
 import { verifyFirebasePhoneToken } from '../src/auth/phone';
 import { managePrelaunch, registerPrelaunch, type PrelaunchDeps } from '../src/prelaunch';
 import { activateRewards, cancelRewardAdmin, listRewardsAdmin, previewActivation, updateRewardSettings } from '../src/prelaunch-rewards';
@@ -72,7 +74,12 @@ afterAll(() => setPaymentProviderForTests(null));
 /** A pre-launch registration (made while pre-launch is ON); pre-launch is switched OFF afterwards. */
 async function register(phone: string, pincode = '380015') {
   await prelaunch(true);
-  const { cart, newGuestToken } = await addItem(null, { productId: product.id, quantity: 1 });
+  const { newGuestToken } = await addItem(null, { productId: product.id, quantity: 1 });
+  const owner = { guestToken: newGuestToken! };
+  const extras = await prisma.product.findMany({ where: { sku: { in: ['RW-BASKET-2', 'RW-BASKET-3'] } }, select: { id: true, sku: true } });
+  const next = await Promise.all(['RW-BASKET-2', 'RW-BASKET-3'].map(async (sku) => extras.find((p) => p.sku === sku) ?? (await makeSellable({ sku })).product));
+  await addItem(owner, { productId: next[0].id, quantity: 1 });
+  const { cart } = await addItem(owner, { productId: next[1].id, quantity: 1 });
   const r = await registerPrelaunch({ guestToken: newGuestToken! }, null, { fullName: 'Asha Patel', pincode, locality: 'Satellite', idToken: await otpToken(phone), expectedSubtotalPaise: cart.subtotalPaise }, deps);
   await prelaunch(false);
   return prisma.prelaunchReward.findUniqueOrThrow({ where: { registrationId: r.registrationId } });
@@ -115,6 +122,53 @@ describe('launch-reward activation', () => {
     await Promise.all([1, 2, 3].map(() => activateRewards(admin.ctx, { scope: { mode: 'reward', rewardId: other.id } }).catch(() => null)));
     expect(await prisma.coupon.count({ where: { prelaunchReward: { isNot: null } } })).toBe(2);
     expect(await prisma.order.count()).toBe(0); // activation never creates orders
+  });
+
+  it('notifies the verified owner, queues one consented email, and hands it to a mock provider with no coupon code exposed', async () => {
+    const phone = '+919800000011';
+    const reward = await register(phone);
+    const owner = await customer(phone);
+    await prisma.user.update({ where: { id: owner.id }, data: { emailVerified: new Date(), profile: { update: { marketingOptIn: true } } } });
+    await prisma.prelaunchRegistration.update({ where: { id: reward.registrationId }, data: { marketingConsent: true, marketingConsentAt: new Date() } });
+    const send = vi.fn(async () => ({ id: 'mock-launch-reward-message' }));
+    setEmailProviderForTests({ name: 'MOCK', send });
+    try {
+      await Promise.allSettled([activate(reward.id), activate(reward.id)]);
+      const current = await rewardOf(reward.id);
+      expect(current.status).toBe('ACTIVATED');
+      expect(await managePrelaunch({ id: owner.id, phoneNumber: phone }, {}, deps)).toMatchObject({
+        reward: { status: 'ACTIVATED', coupon: { code: current.coupon!.code } },
+      });
+      const notices = await prisma.notification.findMany({ where: { userId: owner.id, type: 'COUPON_ISSUED' } });
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toMatchObject({ link: '/prelaunch/manage' });
+      const emails = await prisma.emailMessage.findMany({ where: { userId: owner.id, type: 'COUPON_ISSUED' } });
+      expect(emails).toHaveLength(1);
+      expect(emails[0]).toMatchObject({ toEmail: owner.email, status: 'QUEUED' });
+      expect(emails[0].html).toContain('/prelaunch/manage');
+      expect(emails[0].html).not.toContain(current.coupon!.code);
+      expect(send).not.toHaveBeenCalled();
+      expect(await dispatchEmail(emails[0].id)).toBe('SENT');
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(await prisma.order.count()).toBe(0);
+    } finally {
+      setEmailProviderForTests(null);
+    }
+  });
+
+  it('keeps the coupon in-app without email unless both preferences and verified address allow delivery', async () => {
+    for (const [i, emailVerified, accountOptIn, registrationOptIn] of [
+      [1, false, true, true], [2, true, false, true], [3, true, true, false],
+    ] as const) {
+      const phone = '+91980000100' + i;
+      const reward = await register(phone);
+      const owner = await customer(phone);
+      await prisma.user.update({ where: { id: owner.id }, data: { emailVerified: emailVerified ? new Date() : null, profile: { update: { marketingOptIn: accountOptIn } } } });
+      await prisma.prelaunchRegistration.update({ where: { id: reward.registrationId }, data: { marketingConsent: registrationOptIn } });
+      await activate(reward.id);
+      expect(await prisma.notification.count({ where: { userId: owner.id, type: 'COUPON_ISSUED' } })).toBe(1);
+      expect(await prisma.emailMessage.count({ where: { userId: owner.id, type: 'COUPON_ISSUED' } })).toBe(0);
+    }
   });
 
   it('bulk activation by area needs the previewed count, skips ineligible areas and erased registrations', async () => {

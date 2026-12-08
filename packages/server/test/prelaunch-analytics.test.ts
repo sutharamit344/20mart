@@ -265,9 +265,11 @@ describe('pre-launch analytics: funnel and rewards', () => {
   });
 
   it('breaks rewards down by status without counting money', async () => {
-    const x = await submit('+919700000071', [[a.id, 1]], { pincode: '380015' });
-    const y = await submit('+919700000072', [[a.id, 1]], { pincode: '380015' });
-    await submit('+919700000073', [[a.id, 1]], { pincode: '380015' });
+    const { product: extra } = await makeSellable({ sku: 'PA-REWARD-EXTRA' });
+    const basket: [string, number][] = [[a.id, 1], [b.id, 1], [extra.id, 1]];
+    const x = await submit('+919700000071', basket, { pincode: '380015' });
+    const y = await submit('+919700000072', basket, { pincode: '380015' });
+    await submit('+919700000073', basket, { pincode: '380015' });
     const { ctx } = await adminSession('parewards', ['MARKETING_MANAGER']);
     const rx = await prisma.prelaunchReward.findUniqueOrThrow({ where: { registrationId: x.registrationId } });
     const ry = await prisma.prelaunchReward.findUniqueOrThrow({ where: { registrationId: y.registrationId } });

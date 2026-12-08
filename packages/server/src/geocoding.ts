@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { env, geocodingConfigured } from './env';
 import { AppError } from './errors';
 import { PINCODE_REGEX } from './settings';
+import { lookupBoundaryPin } from './postal-boundaries';
 
 /**
  * Coordinates → delivery PIN code, through the configured provider only. GPS coordinates do not
@@ -53,6 +54,13 @@ async function nominatim(lat: number, lng: number): Promise<ResolvedLocation> {
 export async function reverseGeocode(raw: unknown): Promise<ResolvedLocation> {
   if (!geocodingConfigured()) throw new AppError(503, 'GEOCODING_UNAVAILABLE', 'Location lookup is not available. Please enter your PIN code.');
   const { lat, lng } = coordinatesInput.parse(raw);
+  if (env().GEOCODING_PROVIDER === 'postal-boundaries') {
+    try {
+      return { pincode: lookupBoundaryPin(env().GEOCODING_BOUNDARY_FILE, lat, lng), locality: null, city: null };
+    } catch {
+      throw new AppError(503, 'GEOCODING_UNAVAILABLE', 'Location lookup is not available. Please enter your PIN code.');
+    }
+  }
   const r = await (env().GEOCODING_PROVIDER === 'google' ? google(lat, lng) : nominatim(lat, lng)).catch((e) => {
     if (e instanceof AppError) throw e;
     throw new AppError(502, 'GEOCODING_FAILED', 'Could not look up your location. Please enter your PIN code.');

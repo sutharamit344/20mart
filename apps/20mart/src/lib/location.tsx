@@ -36,11 +36,20 @@ interface LocationContextType {
   pincode: string | null;
   serviceability: Serviceability | null;
   gpsAvailable: boolean;
+  /**
+   * Store pre-launch mode (StoreSettings.prelaunchMode) as last reported by /api/location: serviceable PINs get
+   * "launching soon", never a delivery promise. null until known (first load pending or failed).
+   */
+  prelaunch: boolean | null;
+  /** State of the selected PIN's check: 'loading' (first load or a PIN change in flight), 'error' (it failed). */
+  status: 'loading' | 'ready' | 'error';
+  /** Re-run the check for the stored PIN (after status 'error'). */
+  retry: () => void;
   /** Short label: "Satellite, 380015" / "380015". */
   label: string | null;
   setPincode: (pincode: string) => Promise<Serviceability>;
-  /** Browser geolocation → PIN. Resolves to an error message, or null when the PIN was set. */
-  locateMe: () => Promise<string | null>;
+  /** Browser geolocation → PIN. Resolves to the checked location or an error message. */
+  locateMe: () => Promise<string | Serviceability>;
   pickerOpen: boolean;
   openPicker: () => void;
   closePicker: () => void;
@@ -51,7 +60,7 @@ interface LocationContextType {
 
 const LocationContext = createContext<LocationContextType | undefined>(undefined);
 
-type LocationResponse = { pincode: string | null; serviceability: Serviceability | null; gpsAvailable?: boolean };
+type LocationResponse = { pincode: string | null; serviceability: Serviceability | null; gpsAvailable?: boolean; prelaunch?: boolean };
 
 export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { refreshCart, showToast } = useStore();
@@ -59,18 +68,25 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [pincode, setPin] = useState<string | null>(null);
   const [serviceability, setServiceability] = useState<Serviceability | null>(null);
   const [gpsAvailable, setGpsAvailable] = useState(false);
+  const [prelaunch, setPrelaunch] = useState<boolean | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [availability, setAvailability] = useState<Record<string, ProductAvailability>>({});
   const pending = useRef(new Set<string>());
   const requested = useRef(new Set<string>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pinRef = useRef<string | null>(null);
+  const prelaunchRef = useRef(false);
 
   const apply = useCallback((r: LocationResponse) => {
     setPin(r.pincode);
     pinRef.current = r.pincode;
     setServiceability(r.serviceability);
     if (r.gpsAvailable !== undefined) setGpsAvailable(r.gpsAvailable);
+    if (r.prelaunch !== undefined) {
+      setPrelaunch(r.prelaunch);
+      prelaunchRef.current = r.prelaunch;
+    }
     // New location → availability must be re-fetched for everything on screen.
     requested.current.forEach((id) => pending.current.add(id));
     requested.current.clear();
@@ -102,12 +118,18 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [flush]
   );
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setStatus('loading');
     storeApi<LocationResponse>('/api/location')
-      .then(apply)
-      .catch(() => undefined)
+      .then((r) => {
+        apply(r);
+        setStatus('ready');
+      })
+      .catch(() => setStatus('error'))
       .finally(() => setReady(true));
   }, [apply]);
+
+  useEffect(load, [load]);
 
   useEffect(() => {
     if (pincode && pending.current.size && !timer.current) timer.current = setTimeout(flush, 30);
@@ -115,15 +137,24 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const setPincode = useCallback(
     async (pin: string) => {
-      const r = await storeApi<LocationResponse>('/api/location', { body: { pincode: pin } });
+      // While the new PIN is checked, nothing may keep showing the previous PIN's result.
+      setStatus('loading');
+      let r: LocationResponse;
+      try {
+        r = await storeApi<LocationResponse>('/api/location', { body: { pincode: pin } });
+      } catch (e) {
+        setStatus('error');
+        throw e;
+      }
       apply(r);
+      setStatus('ready');
       void refreshCart(); // cart availability depends on the location
       return r.serviceability!;
     },
     [apply, refreshCart]
   );
 
-  const locateMe = useCallback(async (): Promise<string | null> => {
+  const locateMe = useCallback(async (): Promise<string | Serviceability> => {
     if (!gpsAvailable) return 'Location lookup is not available. Please enter your PIN code.';
     if (typeof navigator === 'undefined' || !navigator.geolocation) return 'Your browser cannot share location. Please enter your PIN code.';
     const coords = await new Promise<GeolocationCoordinates | string>((resolve) =>
@@ -140,8 +171,8 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
       if (!r.pincode) return 'We found your area but not its PIN code. Please enter it.';
       const s = await setPincode(r.pincode);
-      showToast(s.serviceable ? `Delivering to ${r.pincode}` : `Location set to ${r.pincode}`);
-      return null;
+      showToast(s.serviceable && !prelaunchRef.current ? `Delivering to ${r.pincode}` : `Location set to ${r.pincode}`);
+      return s;
     } catch (e) {
       return e instanceof StoreApiError ? e.message : 'Could not look up your location. Please enter your PIN code.';
     }
@@ -155,6 +186,9 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       pincode,
       serviceability,
       gpsAvailable,
+      prelaunch,
+      status,
+      retry: load,
       label,
       setPincode,
       locateMe,
@@ -164,7 +198,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       availability,
       requestAvailability,
     }),
-    [ready, pincode, serviceability, gpsAvailable, label, setPincode, locateMe, pickerOpen, availability, requestAvailability]
+    [ready, pincode, serviceability, gpsAvailable, prelaunch, status, load, label, setPincode, locateMe, pickerOpen, availability, requestAvailability]
   );
 
   return (

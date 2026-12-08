@@ -13,7 +13,7 @@ import { TrackView } from './TrackView';
 
 /** Location-aware delivery line: no promise is shown unless the selected PIN is actually served. */
 function DeliveryInfo({ deliverable }: { deliverable: boolean | null }) {
-  const { ready, pincode, serviceability, label, openPicker } = useLocation();
+  const { ready, pincode, serviceability, label, openPicker, prelaunch } = useLocation();
   if (!ready) return null;
   if (!pincode) {
     return (
@@ -31,6 +31,14 @@ function DeliveryInfo({ deliverable }: { deliverable: boolean | null }) {
     return (
       <span className="text-sm text-danger">
         {serviceability?.reason ?? 'We do not deliver here yet'} ({pincode}). {change}
+      </span>
+    );
+  }
+  if (prelaunch) {
+    // Pre-launch: orders are not open, so no delivery estimate for a serviceable PIN.
+    return (
+      <span className="text-sm text-ink-600">
+        20Mart is launching soon in {label}. Orders are not open yet. {change}
       </span>
     );
   }

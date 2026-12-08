@@ -3,6 +3,7 @@ import { formatPaise, type AppliedCoupon, type CartLine, type CartLineState, typ
 import { z } from 'zod';
 import { randomToken, sha256 } from './crypto';
 import { AppError, badRequest, conflict, notFound } from './errors';
+import { isOutsideLaunchPin } from './area-demand';
 import { evaluateCartCoupon } from './coupon-engine';
 import { getStoreSettings, PINCODE_REGEX } from './settings';
 import { bestLineStock, lineKey, selectWarehouseFor, stockRows, warehouseCandidates, type StockRow, type WarehouseCandidate } from './fulfillment';
@@ -407,7 +408,7 @@ export async function addItem(owner: CartOwner | null, raw: unknown, loc: CartLo
     }
   }
   await prisma.cart.update({ where: { id: cartId }, data: { updatedAt: new Date() } });
-  trackServerEvents(analytics, () => [
+  trackServerEvents(analytics, async (ctx) => [
     {
       name: 'CART_ITEM_ADDED',
       productId: input.productId,
@@ -417,7 +418,7 @@ export async function addItem(owner: CartOwner | null, raw: unknown, loc: CartLo
       pincode: pincode ?? undefined,
       quantity: input.quantity,
       unitPricePaise: item.price,
-      metadata: { source },
+      metadata: { source, outsideLaunch: await isOutsideLaunchPin(pincode ?? ctx?.pincode ?? null, settings.prelaunchMode) },
     },
   ]);
   return { cart: await summariseCart(cartId, loc), newGuestToken };
@@ -474,7 +475,7 @@ export async function setQuantity(owner: CartOwner | null, itemId: string, raw: 
     if (quantity !== previous) await touchCart(cartId);
     if (quantity > previous) {
       const checked = added;
-      trackServerEvents(analytics, async () => {
+      trackServerEvents(analytics, async (ctx) => {
         // Price/category come from the stock check; in the rare race where the change only became an
         // increase concurrently, they are looked up after the response instead.
         const item = checked ?? (await loadPurchasable(line.productId, line.variantId, loc).catch(() => null));
@@ -488,7 +489,7 @@ export async function setQuantity(owner: CartOwner | null, itemId: string, raw: 
             pincode: pincode ?? undefined,
             quantity: quantity - previous,
             unitPricePaise: item?.price,
-            metadata: { source: 'quantity_update' },
+            metadata: { source: 'quantity_update', outsideLaunch: await isOutsideLaunchPin(pincode ?? ctx?.pincode ?? null, settings.prelaunchMode) },
           },
         ];
       });

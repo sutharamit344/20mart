@@ -13,7 +13,7 @@ import { getCheckoutSummary } from '../src/checkout';
 import { createAddress } from '../src/addresses';
 import { getPublicProduct } from '../src/catalog/public';
 import { AppError, toAppError } from '../src/errors';
-import { adminRequest, adminSession, createCustomer, ctxParams, customerRequest, makeSellable, resetDb, setupDelivery, VALID_ADDRESS } from './helpers';
+import { adminRequest, adminSession, coverPincode, createCustomer, ctxParams, customerRequest, makeSellable, resetDb, setupDelivery, testWarehouse, VALID_ADDRESS } from './helpers';
 
 const PROJECT = process.env.FIREBASE_PROJECT_ID!;
 const STORE = '../../../apps/20mart/src/app/api';
@@ -86,7 +86,7 @@ beforeEach(async () => {
 });
 
 describe('pre-launch registration', () => {
-  it('saves a guest shopping list with a price snapshot and one RESERVED ₹50 reward, and creates nothing else', async () => {
+  it('saves a two-product shopping list without reserving a coupon, even when quantity exceeds three', async () => {
     const { product: a } = await makeSellable({ sku: 'PL-A', pricePaise: 2000, mrpPaise: 2500, stock: 0 }); // no stock: allowed pre-launch
     const { product: b } = await makeSellable({ sku: 'PL-B', pricePaise: 6000, stock: 3 });
     const { owner, subtotal } = await guestCart([
@@ -97,7 +97,7 @@ describe('pre-launch registration', () => {
     const before = await realCommerceCounts();
 
     const res = await registerPrelaunch(owner, null, { ...DETAILS, idToken: await otpToken(), expectedSubtotalPaise: subtotal, attribution: { utmSource: 'Instagram', utmCampaign: 'gota-launch', landingPath: '/shop?x=1', referrerHost: 'l.instagram.com' } }, deps, { analyticsConsent: true });
-    expect(res).toMatchObject({ isUpdate: false, itemCount: 2, totalQuantity: 4, cartValuePaise: 12_000, phone: '+91 ••••• 43210', reward: { amountPaise: 5000, status: 'RESERVED' } });
+    expect(res).toMatchObject({ isUpdate: false, itemCount: 2, totalQuantity: 4, cartValuePaise: 12_000, phone: '+91 ••••• 43210', distinctProductCount: 2, reward: null });
 
     const reg = await prisma.prelaunchRegistration.findUniqueOrThrow({ where: { id: res.registrationId }, include: { items: true, reward: true } });
     expect(reg).toMatchObject({ phoneNumber: '+919876543210', fullName: 'Asha Patel', pincode: '382481', locality: 'Gota, Vande Mataram', userId: null, status: 'SUBMITTED', submitCount: 1, utmSource: 'instagram', utmCampaign: 'gota-launch', landingPath: '/shop?x=1', referrerHost: 'l.instagram.com' });
@@ -108,12 +108,28 @@ describe('pre-launch registration', () => {
         ['PL-B', 'Item PL-B', 1, 6000, 6000, 6000],
       ].sort()
     );
-    expect(reg.reward).toMatchObject({ amountPaise: 5000, status: 'RESERVED', phoneNumber: '+919876543210', couponId: null, activatedAt: null });
+    expect(reg.reward).toBeNull();
 
     // Not an order: no order, payment, stock hold, stock movement, user, notification or email.
     expect(await realCommerceCounts()).toEqual(before);
     // The cart is left as it was.
     expect((await getCart(owner)).lines).toHaveLength(2);
+  });
+
+  it('reserves a reward on adding a third distinct product and keeps it on shorter updates', async () => {
+    const { product: a } = await makeSellable({ sku: 'PL-COUNT-A' });
+    const { product: b } = await makeSellable({ sku: 'PL-COUNT-B' });
+    const { product: c } = await makeSellable({ sku: 'PL-COUNT-C' });
+    const one = await guestCart([{ productId: a.id, quantity: 3 }]);
+    const three = await guestCart([{ productId: a.id, quantity: 1 }, { productId: b.id, quantity: 1 }, { productId: c.id, quantity: 1 }]);
+    const idToken = await otpToken();
+    const save = ({ owner, subtotal }: typeof one) => registerPrelaunch(owner, null, { ...DETAILS, idToken, expectedSubtotalPaise: subtotal }, deps);
+    const first = await save(one);
+    expect(first).toMatchObject({ distinctProductCount: 1, totalQuantity: 3, reward: null });
+    const qualified = await save(three);
+    expect(qualified).toMatchObject({ registrationId: first.registrationId, distinctProductCount: 3, reward: { amountPaise: 5000, status: 'RESERVED' } });
+    expect(await save(one)).toMatchObject({ distinctProductCount: 1, reward: { status: 'RESERVED' } });
+    expect(await prisma.prelaunchReward.count()).toBe(1);
   });
 
   it('snapshots variants', async () => {
@@ -186,7 +202,7 @@ describe('pre-launch registration', () => {
     expect(await codeOf(registerPrelaunch(owner, null, { ...DETAILS, idToken: await otpToken(), expectedSubtotalPaise: subtotal }, deps))).toBe('CART_HAS_ISSUES');
   });
 
-  it('keeps one registration and one reward per mobile number; resubmitting updates the list', async () => {
+  it('keeps one registration per mobile number and accepts updates without a reward', async () => {
     const { product: a } = await makeSellable({ sku: 'PL-D1', pricePaise: 2000 });
     const { product: b } = await makeSellable({ sku: 'PL-D2', pricePaise: 3000 });
     const first = await guestCart([{ productId: a.id, quantity: 1 }]);
@@ -206,23 +222,26 @@ describe('pre-launch registration', () => {
     expect(reg.items.map((i) => `${i.productSku}x${i.quantity}`).sort()).toEqual(['PL-D1x2', 'PL-D2x4']);
     expect(reg.lastSubmittedAt.getTime()).toBeGreaterThanOrEqual(reg.firstSubmittedAt.getTime());
     expect(await prisma.prelaunchRegistration.count()).toBe(1);
-    expect(await prisma.prelaunchReward.count()).toBe(1);
+    expect(await prisma.prelaunchReward.count()).toBe(0);
 
-    // A different number is a separate registration with its own reward.
+    // A different number is a separate registration, also below the coupon threshold.
     await registerPrelaunch(second.owner, null, { ...DETAILS, idToken: await otpToken('+919812345678'), expectedSubtotalPaise: second.subtotal }, deps);
-    expect(await prisma.prelaunchReward.count()).toBe(2);
+    expect(await prisma.prelaunchRegistration.count()).toBe(2);
+    expect(await prisma.prelaunchReward.count()).toBe(0);
   });
 
   it('concurrent double submits still create exactly one registration and one reward', async () => {
     const { product } = await makeSellable({ sku: 'PL-R' });
-    const { owner, subtotal } = await guestCart([{ productId: product.id, quantity: 2 }]);
+    const { product: b } = await makeSellable({ sku: 'PL-RB' });
+    const { product: c } = await makeSellable({ sku: 'PL-RC' });
+    const { owner, subtotal } = await guestCart([{ productId: product.id, quantity: 2 }, { productId: b.id, quantity: 1 }, { productId: c.id, quantity: 1 }]);
     const body = { ...DETAILS, idToken: await otpToken('+919000000001'), expectedSubtotalPaise: subtotal };
     const results = await Promise.all([1, 2, 3, 4].map(() => registerPrelaunch(owner, null, body, deps)));
     expect(new Set(results.map((r) => r.registrationId)).size).toBe(1);
     expect(results.filter((r) => !r.isUpdate)).toHaveLength(1);
     expect(await prisma.prelaunchRegistration.count()).toBe(1);
     expect(await prisma.prelaunchReward.count()).toBe(1);
-    expect(await prisma.prelaunchRegistrationItem.count()).toBe(1);
+    expect(await prisma.prelaunchRegistrationItem.count()).toBe(3);
   });
 
   it('signed-in customers: a verified account number needs no OTP; otherwise an OTP is required', async () => {
@@ -258,7 +277,7 @@ describe('pre-launch registration', () => {
     await registerPrelaunch(owner, null, { ...DETAILS, idToken: await otpToken(), expectedSubtotalPaise: subtotal }, deps);
     const list = await listPrelaunchAdmin({ q: '43210' });
     expect(list.total).toBe(1);
-    expect(list.items[0]).toMatchObject({ phone: '+91 ••••• 43210', fullName: 'Asha Patel', reward: { status: 'RESERVED', amountPaise: 5000 } });
+    expect(list.items[0]).toMatchObject({ phone: '+91 ••••• 43210', fullName: 'Asha Patel', reward: null });
     expect(JSON.stringify(list)).not.toContain('9876543210');
     expect((await listPrelaunchAdmin({ pincode: '380015' })).total).toBe(0);
   });
@@ -300,6 +319,7 @@ describe('pre-launch mode and the real store', () => {
   });
 
   it('route: guests must verify a number, and cross-site posts are refused', async () => {
+    await coverPincode(DETAILS.pincode, (await testWarehouse()).id);
     const { product } = await makeSellable({ sku: 'PL-RT' });
     const { owner, subtotal } = await guestCart([{ productId: product.id, quantity: 1 }]);
     const { POST } = await import(`${STORE}/prelaunch/register/route`);
@@ -316,6 +336,7 @@ describe('pre-launch mode and the real store', () => {
     const { clearAnalyticsSettingsCache } = await import('../src/tracking/settings');
     resetRateLimits();
     clearAnalyticsSettingsCache();
+    await coverPincode(DETAILS.pincode, (await testWarehouse()).id);
     const { product } = await makeSellable({ sku: 'PL-CONSENT' });
     const { POST } = await import(`${STORE}/prelaunch/register/route`);
     const attribution = { utmSource: 'instagram', utmMedium: 'social', utmCampaign: 'gota-launch', utmContent: 'reel-1', landingPath: '/shop', referrerHost: 'l.instagram.com' };
@@ -356,7 +377,7 @@ describe('pre-launch mode and the real store', () => {
       const reg = await prisma.prelaunchRegistration.findFirstOrThrow({ where: { phoneNumber: phone }, include: { reward: true } });
       expect(reg.utmSource, cookieValue).toBe(kept ? 'instagram' : null);
       expect(reg.utmCampaign, cookieValue).toBe(kept ? 'gota-launch' : null);
-      expect(reg.reward?.status, cookieValue).toBe('RESERVED'); // registration itself is unaffected
+      expect(reg.reward, cookieValue).toBeNull(); // one product saves, but does not qualify
     }
   });
 });
@@ -427,15 +448,17 @@ describe('pre-launch privacy (Phase 1.1)', () => {
 
   it('customer erasure removes personal data, cancels the reward, keeps demand data, and never re-issues the reward', async () => {
     const { product } = await makeSellable({ sku: 'PE-1', pricePaise: 4000 });
-    const { owner, subtotal } = await guestCart([{ productId: product.id, quantity: 2 }]);
+    const { product: b } = await makeSellable({ sku: 'PE-1B', pricePaise: 1000 });
+    const { product: c } = await makeSellable({ sku: 'PE-1C', pricePaise: 1000 });
+    const { owner, subtotal } = await guestCart([{ productId: product.id, quantity: 2 }, { productId: b.id, quantity: 1 }, { productId: c.id, quantity: 1 }]);
     const idToken = await otpToken();
     const r = await registerPrelaunch(owner, null, { ...DETAILS, idToken, expectedSubtotalPaise: subtotal, marketingConsent: true }, deps);
     expect(await managePrelaunch(null, { idToken, action: 'erase' }, deps)).toEqual({ registered: false, erased: true });
 
     const reg = await prisma.prelaunchRegistration.findUniqueOrThrow({ where: { id: r.registrationId }, include: { items: true, reward: true, submissions: true } });
-    expect(reg).toMatchObject({ phoneNumber: null, fullName: null, locality: null, userId: null, marketingConsent: false, anonymisedReason: 'customer_request', pincode: '382481', cartValuePaise: 8000 });
+    expect(reg).toMatchObject({ phoneNumber: null, fullName: null, locality: null, userId: null, marketingConsent: false, anonymisedReason: 'customer_request', pincode: '382481', cartValuePaise: 10_000 });
     expect(reg.anonymisedAt).toBeInstanceOf(Date);
-    expect(reg.items).toHaveLength(1);
+    expect(reg.items).toHaveLength(3);
     expect(reg.submissions).toHaveLength(1);
     expect(reg.reward).toMatchObject({ status: 'CANCELLED', phoneNumber: null });
     expect(JSON.stringify(reg)).not.toContain('9876543210');
@@ -461,10 +484,12 @@ describe('pre-launch privacy (Phase 1.1)', () => {
 
   it('deleting an account anonymises registrations linked to it or made with its number', async () => {
     const { product } = await makeSellable({ sku: 'PE-3' });
+    const { product: extra1 } = await makeSellable({ sku: 'PE-3B' });
+    const { product: extra2 } = await makeSellable({ sku: 'PE-3C' });
     const c = await createCustomer('del');
     await prisma.user.update({ where: { id: c.user.id }, data: { phoneNumber: '+919844444444', phoneVerifiedAt: new Date() } });
     // A guest registration with the account's number, made before signing in.
-    const g = await guestCart([{ productId: product.id, quantity: 1 }]);
+    const g = await guestCart([{ productId: product.id, quantity: 1 }, { productId: extra1.id, quantity: 1 }, { productId: extra2.id, quantity: 1 }]);
     const guestReg = await registerPrelaunch(g.owner, null, { ...DETAILS, idToken: await otpToken('+919844444444'), expectedSubtotalPaise: g.subtotal }, deps);
     // Someone else's registration must not be touched.
     const o = await guestCart([{ productId: product.id, quantity: 1 }]);

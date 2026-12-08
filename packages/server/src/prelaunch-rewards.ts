@@ -3,6 +3,7 @@ import { prisma, Prisma } from '@20mart/database';
 import { z } from 'zod';
 import type { AdminContext } from './auth/admin';
 import { audit } from './audit';
+import { money, renderEmail } from './email/templates';
 import { AppError, badRequest, conflict, notFound } from './errors';
 import { PINCODE_REGEX } from './settings';
 import { COUPON_CODE_RE } from './coupon-engine';
@@ -12,8 +13,8 @@ import { maskPhone } from './prelaunch';
 /**
  * Phase 2: launch-reward management. An admin explicitly activates RESERVED rewards; each activation
  * creates ONE personal coupon (unique random code, single use) through the existing coupon tables, so
- * checkout, locking, usage limits and reversal all reuse the existing coupon engine. Nothing here
- * creates orders or sends messages.
+ * checkout, locking, usage limits and reversal all reuse the existing coupon engine. Activation
+ * records an in-app notice and may queue an email; it never creates orders or dispatches mail.
  */
 
 /* ───────────────────────────── Settings ───────────────────────────── */
@@ -191,6 +192,39 @@ export function generateRewardCode() {
   return `LAUNCH-${s}`;
 }
 
+const REWARD_LINK = '/prelaunch/manage';
+
+/** Record the notice in the activation transaction; only queue mail for a verified, opted-in recipient. */
+async function queueRewardNotice(
+  tx: Prisma.TransactionClient,
+  registration: { userId: string | null; phoneNumber: string | null; marketingConsent: boolean; marketingConsentWithdrawnAt: Date | null },
+  amountPaise: number,
+) {
+  // Prefer the linked account. For a guest registration, only a verified phone match is sufficient.
+  if (!registration.userId && !registration.phoneNumber) return;
+  const user = await tx.user.findFirst({
+    where: {
+      status: 'ACTIVE',
+      deletedAt: null,
+      ...(registration.userId ? { id: registration.userId } : { phoneNumber: registration.phoneNumber, phoneVerifiedAt: { not: null } }),
+    },
+    select: { id: true, email: true, emailVerified: true, profile: { select: { marketingOptIn: true } } },
+  });
+  if (!user) return;
+  const title = 'Your 20Mart launch coupon is ready';
+  const body = 'View your personal ' + money(amountPaise) + ' coupon in 20Mart. You can use it on your first eligible order once ordering opens.';
+  await tx.notification.create({ data: { userId: user.id, type: 'COUPON_ISSUED', title, body, link: REWARD_LINK } });
+  // Registration opt-in and the account's current preference both apply; never put a private code in an email.
+  if (user.email && user.emailVerified && user.profile?.marketingOptIn && registration.marketingConsent && !registration.marketingConsentWithdrawnAt) {
+    await tx.emailMessage.create({
+      data: {
+        userId: user.id, type: 'COUPON_ISSUED', toEmail: user.email, subject: title, status: 'QUEUED',
+        html: renderEmail({ heading: title, paragraphs: [body], cta: { label: 'View my coupon', href: REWARD_LINK } }),
+      },
+    });
+  }
+}
+
 /** Activate one reward inside its own transaction. Returns false if it was no longer activatable. */
 async function activateOne(actor: AdminContext, rewardId: string, settings: RewardSettings, now: Date) {
   const endsAt = new Date(now.getTime() + settings.validityDays * 24 * 3600 * 1000);
@@ -200,7 +234,10 @@ async function activateOne(actor: AdminContext, rewardId: string, settings: Rewa
         // Lock the reward; re-check it is still RESERVED and its registration still identifiable.
         const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "PrelaunchReward" WHERE "id" = ${rewardId} AND "status" = 'RESERVED' FOR UPDATE`;
         if (!locked.length) return false;
-        const reg = await tx.prelaunchRegistration.findFirst({ where: { reward: { id: rewardId }, anonymisedAt: null }, select: { pincode: true } });
+        const reg = await tx.prelaunchRegistration.findFirst({
+          where: { reward: { id: rewardId }, anonymisedAt: null },
+          select: { pincode: true, userId: true, phoneNumber: true, marketingConsent: true, marketingConsentWithdrawnAt: true },
+        });
         if (!reg) return false;
         if (settings.requireEligibleAreaForActivation && !(await isEligibleArea(reg.pincode, settings, tx))) return false;
         const code = generateRewardCode();
@@ -232,6 +269,7 @@ async function activateOne(actor: AdminContext, rewardId: string, settings: Rewa
           { couponId: coupon.id, activatedAt: now, activatedById: actor.admin.id, expiresAt: endsAt, amountPaise: settings.discountPaise }
         );
         if (!ok) throw new AppError(409, 'CONFLICT', 'Reward changed during activation'); // rolls back the coupon
+        await queueRewardNotice(tx, reg, settings.discountPaise);
         return true;
       });
     } catch (e) {

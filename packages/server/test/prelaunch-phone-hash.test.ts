@@ -18,11 +18,12 @@ function setSecrets(s: { auth?: string; current?: string; previous?: string }) {
   resetEnvCache();
 }
 
-let productId: string;
+let productIds: string[];
 beforeEach(async () => {
   await resetDb();
   await setupDelivery();
-  productId = (await makeSellable({ sku: 'PH-HASH' })).product.id;
+  productIds = [];
+  for (const sku of ['PH-HASH', 'PH-HASH-B', 'PH-HASH-C']) productIds.push((await makeSellable({ sku })).product.id);
 });
 afterEach(() => {
   process.env.AUTH_SECRET = ORIGINAL.AUTH_SECRET;
@@ -34,7 +35,9 @@ afterEach(() => {
 /** Register PHONE (pre-launch ON), returning the registration and reward. */
 async function register() {
   await prisma.storeSettings.update({ where: { id: 'default' }, data: { prelaunchMode: true } });
-  const { cart, newGuestToken } = await addItem(null, { productId, quantity: 1 });
+  const { newGuestToken } = await addItem(null, { productId: productIds[0], quantity: 1 });
+  await addItem({ guestToken: newGuestToken! }, { productId: productIds[1], quantity: 1 });
+  const { cart } = await addItem({ guestToken: newGuestToken! }, { productId: productIds[2], quantity: 1 });
   const r = await registerPrelaunch({ guestToken: newGuestToken! }, null, { fullName: 'Hash Test', pincode: '380015', locality: 'Satellite', idToken: 'x'.repeat(30), expectedSubtotalPaise: cart.subtotalPaise }, { verifyPhone: async () => ({ phoneNumber: PHONE }) });
   return prisma.prelaunchRegistration.findUniqueOrThrow({ where: { id: r.registrationId }, include: { reward: true } });
 }

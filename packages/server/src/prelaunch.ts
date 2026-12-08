@@ -1,4 +1,6 @@
 import { prisma, Prisma } from '@20mart/database';
+import { distinctLaunchProducts, PRELAUNCH_REWARD_MIN_PRODUCTS } from '@20mart/shared';
+import { getRewardSettings } from './prelaunch-reward-rules';
 import { z } from 'zod';
 import { anonymiseRegistration, countPurgeEligible, hashPhone, phoneHashCandidates, PRELAUNCH_RETENTION_MONTHS, purgeEligibleWhere } from './prelaunch-privacy';
 import { audit } from './audit';
@@ -22,7 +24,7 @@ import { istDay, trackServerEvents, type AnalyticsCaller } from './tracking/even
  */
 
 export const PRELAUNCH_REWARD_PAISE = 5000;
-export const PRELAUNCH_REWARD_TERMS = 'launch-2026-v1';
+export const PRELAUNCH_REWARD_TERMS = 'launch-2026-v2';
 /** Indian mobile numbers only (E.164). */
 const INDIAN_MOBILE = /^\+91[6-9]\d{9}$/;
 
@@ -161,6 +163,7 @@ export async function registerPrelaunch(
   if (issues.length) {
     throw new AppError(409, 'CART_HAS_ISSUES', 'Some items in your cart need attention', { lines: issues.map((l) => ({ id: l.id, name: l.name, message: l.message })) });
   }
+  const distinctProductCount = distinctLaunchProducts(lines);
   const cartValuePaise = lines.reduce((a, l) => a + l.lineTotalPaise, 0);
   if (cartValuePaise !== input.expectedSubtotalPaise) {
     throw new AppError(409, 'PRICE_CHANGED', 'Some prices changed. Please review your list.', { cartValuePaise });
@@ -247,13 +250,19 @@ export async function registerPrelaunch(
     });
     await tx.prelaunchRegistrationItem.deleteMany({ where: { registrationId: reg.id } });
     await tx.prelaunchRegistrationItem.createMany({ data: items.map(({ categoryId: _c, ...i }) => ({ ...i, registrationId: reg.id })) });
-    await tx.prelaunchReward.createMany({
-      data: [{ registrationId: reg.id, phoneNumber, amountPaise: PRELAUNCH_REWARD_PAISE, termsVersion: PRELAUNCH_REWARD_TERMS }],
-      skipDuplicates: true,
-    });
-    // A reward that was cancelled when personal data was erased is never re-issued; it only gets its number back.
-    const reward = await tx.prelaunchReward.update({ where: { registrationId: reg.id }, data: { phoneNumber }, select: { amountPaise: true, status: true } });
-    return { reg, reward, isUpdate: !!existing };
+    const rewardSettings = await getRewardSettings(tx);
+    if (distinctProductCount >= PRELAUNCH_REWARD_MIN_PRODUCTS) {
+      await tx.prelaunchReward.createMany({
+        data: [{ registrationId: reg.id, phoneNumber, amountPaise: rewardSettings.discountPaise, termsVersion: PRELAUNCH_REWARD_TERMS }],
+        skipDuplicates: true,
+      });
+    }
+    // Preserve existing rewards on shorter updates, including any cancelled reward; never reissue one.
+    const previousReward = await tx.prelaunchReward.findUnique({ where: { registrationId: reg.id }, select: { id: true } });
+    const reward = previousReward
+      ? await tx.prelaunchReward.update({ where: { id: previousReward.id }, data: { phoneNumber }, select: { amountPaise: true, status: true } })
+      : null;
+    return { reg, reward, rewardMinimumPaise: rewardSettings.minOrderPaise, isUpdate: !!existing };
   });
 
   return {
@@ -264,6 +273,8 @@ export async function registerPrelaunch(
     totalQuantity: result.reg.totalQuantity,
     cartValuePaise: result.reg.cartValuePaise,
     reward: result.reward,
+    rewardMinimumPaise: result.rewardMinimumPaise,
+    distinctProductCount,
     marketingConsent: result.reg.marketingConsent,
   };
 }

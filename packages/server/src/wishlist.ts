@@ -1,5 +1,6 @@
 import { prisma } from '@20mart/database';
 import { z } from 'zod';
+import { isOutsideLaunchPin } from './area-demand';
 import { addItem } from './cart';
 import { getPublicProductsByIds, visibleProductWhere } from './catalog/public';
 import { badRequest, notFound } from './errors';
@@ -13,7 +14,8 @@ import { trackServerEvents, type AnalyticsCaller } from './tracking/events';
  */
 function trackWishlisted(analytics: AnalyticsCaller, created: { id: string; productId: string }[], source: 'product' | 'import') {
   if (!created.length) return;
-  trackServerEvents(analytics, async () => {
+  trackServerEvents(analytics, async (ctx) => {
+    const outsideLaunch = source === 'product' && await isOutsideLaunchPin(ctx?.pincode ?? null);
     const products = await prisma.product.findMany({
       where: { id: { in: created.map((c) => c.productId) } },
       select: { id: true, categoryId: true, sellingPricePaise: true },
@@ -22,7 +24,7 @@ function trackWishlisted(analytics: AnalyticsCaller, created: { id: string; prod
     return created.flatMap((c) => {
       const p = byId.get(c.productId);
       if (!p) return [];
-      return [{ name: 'WISHLIST_ADDED' as const, productId: p.id, categoryId: p.categoryId, unitPricePaise: p.sellingPricePaise, metadata: { source }, dedupeKey: c.id }];
+      return [{ name: 'WISHLIST_ADDED' as const, productId: p.id, categoryId: p.categoryId, unitPricePaise: p.sellingPricePaise, metadata: { source, outsideLaunch }, dedupeKey: c.id }];
     });
   });
 }

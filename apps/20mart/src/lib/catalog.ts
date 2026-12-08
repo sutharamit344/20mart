@@ -57,7 +57,7 @@ export const getPopular = unstable_cache(async (limit: number) => listPopularPro
 
 /**
  * Store-wide ordering state for server-rendered messaging (header strip, catalog subtitle), using the same
- * shared rule as the cart. `delivery`: delivery is switched on. Cached for a minute; a DB outage reports
+ * shared rule as the cart. `delivery`: delivery is switched on. `prelaunch`: StoreSettings.prelaunchMode. Cached for a minute; a DB outage reports
  * "open" so pages still render (the server refuses orders regardless).
  */
 export const getOrderingState = unstable_cache(
@@ -67,9 +67,10 @@ export const getOrderingState = unstable_cache(
       return {
         paused: isOrderingPaused({ deliveryEnabled: s.deliveryEnabled, paymentMethods: enabledPaymentMethods(s), prelaunchMode: s.prelaunchMode }),
         delivery: s.deliveryEnabled,
+        prelaunch: s.prelaunchMode,
       };
     } catch {
-      return { paused: false, delivery: true };
+      return { paused: false, delivery: true, prelaunch: false };
     }
   },
   ['ordering-state'],

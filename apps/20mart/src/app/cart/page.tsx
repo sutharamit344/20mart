@@ -9,9 +9,11 @@ import { AlertTriangle, ArrowLeft, ArrowRight, ClipboardList, MapPin, Minus, Plu
 import { storeApi, useStore } from '../../lib/store';
 import { useLocation } from '../../lib/location';
 import { ServiceabilityNote } from '../../components/LocationPicker';
+import { launchPinView, PrelaunchBanner } from '../../components/PrelaunchBanner';
 import { CouponBox } from '../../components/CouponBox';
 import { track } from '../../lib/analytics';
 import { EmptyCart } from '../../components/EmptyCart';
+import { LaunchRewardProgress } from '../../components/LaunchRewardProgress';
 
 interface StoreInfo {
   deliveryEnabled: boolean;
@@ -56,6 +58,7 @@ function CartLocation() {
 
 export default function CartPage() {
   const { cart, cartReady, cartBusy, setLineQuantity, removeLine, clearCart, authStatus } = useStore();
+  const { pincode, serviceability, status, prelaunch: livePrelaunch, openPicker } = useLocation();
   const [info, setInfo] = useState<StoreInfo | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [updatingLineId, setUpdatingLineId] = useState<string | null>(null);
@@ -75,12 +78,22 @@ export default function CartPage() {
   // Loading and empty use the SAME layout (EmptyCart), so the page height does not change when an empty
   // cart finishes loading — the footer used to jump down (CLS 0.267 on desktop).
   if (!cartReady) return <EmptyCart loading />;
-  if (!cart.lines.length) return <EmptyCart />;
+  if (!cart.lines.length) return (
+    <>
+      {launchPinView(pincode, serviceability, status) === 'outside' && livePrelaunch && (
+        <div className="mx-auto max-w-7xl px-4 pt-4"><PrelaunchBanner prelaunch page="cart" /></div>
+      )}
+      <EmptyCart />
+    </>
+  );
 
   const freeAt = info?.freeDeliveryThresholdPaise ?? 0;
   const toFree = Math.max(0, freeAt - cart.subtotalPaise);
   // Pre-launch: the cart is a shopping list (no delivery, minimum order or coupons yet).
-  const prelaunch = !!info?.prelaunchMode;
+  const mode = livePrelaunch ?? (info ? !!info.prelaunchMode : null);
+  const prelaunch = mode === true;
+  const pinEligible = launchPinView(pincode, serviceability, status) === 'eligible';
+  const showCheckoutAction = mode === false || (prelaunch && pinEligible);
   const belowMin = info && !prelaunch ? cart.subtotalPaise < info.minOrderPaise : false;
   const progress = freeAt ? Math.min(100, Math.round((cart.subtotalPaise / freeAt) * 100)) : 100;
   // Ordering closed store-wide (delivery switched off or no payment method enabled). The server refuses
@@ -88,7 +101,7 @@ export default function CartPage() {
   const orderingPaused = isOrderingPaused(info);
   const canCheckout = !cart.hasIssues && !belowMin && cart.subtotalPaise > 0 && !orderingPaused;
   const guest = authStatus !== 'authenticated';
-  const discount = prelaunch ? 0 : cart.discountPaise;
+  const discount = mode === false ? cart.discountPaise : 0;
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-32 pt-3 sm:px-6 sm:pt-4 md:pb-10">
@@ -127,12 +140,16 @@ export default function CartPage() {
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12 lg:gap-6">
         <div className="space-y-3 lg:col-span-8">
-          {prelaunch ? (
+          {prelaunch && !pinEligible ? (
+            <PrelaunchBanner prelaunch page="cart" />
+          ) : prelaunch ? (
             <div className={`${panel} flex items-start gap-2 p-3 text-sm text-ink-700`}>
               <ClipboardList className="mt-0.5 h-4 w-4 shrink-0 text-brand-green" aria-hidden />
-              <span>
-                <b className="font-semibold text-ink">20Mart is launching soon in your area.</b> We are not taking orders yet. Save this cart as your shopping list and get a ₹50 first-order launch coupon when we start delivering.
-              </span>
+              <div className="min-w-0 space-y-1">
+                <p><b className="font-semibold text-ink">20Mart is launching soon in your area.</b> We are not taking orders yet.</p>
+                <LaunchRewardProgress lines={cart.lines} valid={!cart.hasIssues} />
+              </div>
+              <button type="button" onClick={openPicker} className="ml-auto shrink-0 font-semibold text-brand-orange-700 hover:underline">Change PIN code</button>
             </div>
           ) : (
             <CartLocation />
@@ -146,7 +163,7 @@ export default function CartPage() {
             </div>
           )}
           {/* No free-delivery progress while paused: nothing can be delivered, so the target would mislead. */}
-          {freeAt > 0 && !prelaunch && !orderingPaused && (
+          {freeAt > 0 && mode === false && !orderingPaused && (
             <div className={`${panel} p-3`}>
               <div className="flex items-center gap-2 text-sm text-ink-700">
                 <Truck className="h-4 w-4 shrink-0 text-brand-green" aria-hidden />
@@ -225,14 +242,14 @@ export default function CartPage() {
                 <dd className="font-medium tabular-nums text-success">−{formatPaise(discount)}</dd>
               </div>
             )}
-            {!prelaunch && !orderingPaused && (
+            {mode === false && !orderingPaused && (
               <div className="flex justify-between">
                 <dt className="text-ink-500">Delivery</dt>
                 <dd className="text-ink-700">{info && toFree === 0 ? <span className="font-medium text-success">Free</span> : 'Calculated at checkout'}</dd>
               </div>
             )}
           </dl>
-          {!prelaunch && <CouponBox />}
+          {mode === false && <CouponBox />}
           {belowMin && info && !orderingPaused && (
             <p role="alert" className="rounded-lg bg-warning-soft px-3 py-2 text-xs font-medium text-warning">
               Minimum order value is {formatPaise(info.minOrderPaise)}.
@@ -243,11 +260,11 @@ export default function CartPage() {
             <span className="text-lg font-bold tabular-nums text-ink">{formatPaise(cart.subtotalPaise - discount)}</span>
           </div>
           <div className="hidden md:block">
-            <CheckoutButton enabled={canCheckout} guest={guest} prelaunch={prelaunch} paused={orderingPaused} />
+            {showCheckoutAction && <CheckoutButton enabled={canCheckout} guest={guest} prelaunch={prelaunch} paused={orderingPaused} />}
           </div>
           <p className="flex items-start gap-1.5 text-2xs text-ink-500">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-brand-green" aria-hidden />{' '}
-            {prelaunch
+            {mode !== false
               ? 'No payment is collected and no order is placed.'
               : orderingPaused
                 ? 'No order can be placed right now.'
@@ -264,7 +281,7 @@ export default function CartPage() {
             <p className="text-base font-bold tabular-nums text-ink">{formatPaise(cart.subtotalPaise - discount)}</p>
           </div>
           <div className="max-w-[220px] flex-1">
-            <CheckoutButton enabled={canCheckout} guest={guest} prelaunch={prelaunch} paused={orderingPaused} />
+            {showCheckoutAction && <CheckoutButton enabled={canCheckout} guest={guest} prelaunch={prelaunch} paused={orderingPaused} />}
           </div>
         </div>
       </div>

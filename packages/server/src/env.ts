@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { boundaryFileAvailable } from './postal-boundaries';
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -42,7 +43,8 @@ const schema = z.object({
    * google = Google Geocoding API (needs GOOGLE_MAPS_API_KEY); nominatim = OpenStreetMap
    * Nominatim (light use only, needs GEOCODING_CONTACT per its usage policy).
    */
-  GEOCODING_PROVIDER: z.enum(['', 'google', 'nominatim']).optional().default(''),
+  GEOCODING_PROVIDER: z.enum(['', 'google', 'nominatim', 'postal-boundaries']).optional().default(''),
+  GEOCODING_BOUNDARY_FILE: z.string().optional().default(''),
   GOOGLE_MAPS_API_KEY: z.string().optional().default(''),
   GEOCODING_CONTACT: z.string().optional().default(''),
 });
@@ -75,5 +77,6 @@ export const emailConfigured = () => !!(env().RESEND_API_KEY && env().EMAIL_FROM
 export const googleConfigured = () => !!(env().GOOGLE_CLIENT_ID && env().GOOGLE_CLIENT_SECRET);
 export const geocodingConfigured = () => {
   const e = env();
+  if (e.GEOCODING_PROVIDER === 'postal-boundaries') return boundaryFileAvailable(e.GEOCODING_BOUNDARY_FILE);
   return (e.GEOCODING_PROVIDER === 'google' && !!e.GOOGLE_MAPS_API_KEY) || (e.GEOCODING_PROVIDER === 'nominatim' && !!e.GEOCODING_CONTACT);
 };

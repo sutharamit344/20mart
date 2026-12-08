@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { DeliveryLaunchAlerts } from './DeliveryLaunchAlerts';
 import { deliveryInterestSummary, getStoreSettings, listPincodes, listZones, onlinePaymentsAvailable } from '@20mart/server';
 import { requireAdminPage } from '@20mart/server/next';
 import { AccessDenied, PageHeader, Panel } from '../../../components/ui';
@@ -50,6 +51,7 @@ export default async function DeliveryPage(props: { searchParams: Promise<{ q?: 
             ))}
           </div>
         )}
+        {canEdit && ctx.permissions.has('notifications.manage') && <DeliveryLaunchAlerts />}
       </Panel>
     </div>
   );

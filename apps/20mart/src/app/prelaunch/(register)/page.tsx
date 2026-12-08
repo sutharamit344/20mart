@@ -3,10 +3,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Breadcrumb } from '@20mart/ui';
-import { formatPaise } from '@20mart/shared';
+import { formatPaise, PRELAUNCH_REWARD_MIN_PRODUCTS } from '@20mart/shared';
+import { LaunchRewardProgress } from '../../../components/LaunchRewardProgress';
 import { AlertCircle, ArrowLeft, BadgeCheck, CheckCircle2, ClipboardList, Gift, Info, Loader2, ShoppingBag } from 'lucide-react';
 import { storeApi, StoreApiError, useStore } from '../../../lib/store';
 import { readAttribution } from '../../../lib/attribution';
+import { useLocation } from '../../../lib/location';
+import { launchPinView, PrelaunchBanner } from '../../../components/PrelaunchBanner';
 import { PhoneSignIn } from '../../../components/PhoneSignIn';
 import { phoneSignInEnabled } from '../../../lib/phoneAuth';
 
@@ -22,7 +25,9 @@ interface Result {
   itemCount: number;
   totalQuantity: number;
   cartValuePaise: number;
-  reward: { amountPaise: number; status: string };
+  reward: { amountPaise: number; status: string } | null;
+  distinctProductCount: number;
+  rewardMinimumPaise: number;
   marketingConsent: boolean;
 }
 
@@ -32,15 +37,17 @@ const maskE164 = (e164: string) => `${e164.slice(0, 3)} ••••• ${e164.s
 
 export default function PrelaunchPage() {
   const { cart, cartReady, user, authStatus, refreshCart } = useStore();
+  const { pincode, serviceability, status, openPicker } = useLocation();
+  const pinEligible = launchPinView(pincode, serviceability, status) === 'eligible';
   // Funnel signal (server-recorded, deduplicated per cart per day): the form was opened with items.
   const startedSent = useRef(false);
   const hasLines = cartReady && cart.lines.length > 0;
   useEffect(() => {
-    if (!hasLines || startedSent.current) return;
+    if (!pinEligible || !hasLines || startedSent.current) return;
     startedSent.current = true;
     void fetch('/api/prelaunch/started', { method: 'POST', credentials: 'same-origin' }).catch(() => undefined);
-  }, [hasLines]);
-  const [form, setForm] = useState<Record<Field, string>>({ fullName: '', pincode: '', locality: '' });
+  }, [hasLines, pinEligible]);
+  const [form, setForm] = useState<Omit<Record<Field, string>, 'pincode'>>({ fullName: '', locality: '' });
   const [nameTouched, setNameTouched] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [verified, setVerified] = useState<{ idToken: string; e164: string } | null>(null);
@@ -76,12 +83,21 @@ export default function PrelaunchPage() {
     );
   }
 
+  if (!pinEligible) {
+    return (
+      <div className="mx-auto max-w-5xl px-4 pb-16 pt-4 sm:px-6">
+        <Breadcrumb items={[{ label: 'Home', href: '/' }, { label: 'Cart', href: '/cart' }, { label: 'Launch availability' }]} className="mb-3" />
+        <PrelaunchBanner prelaunch page="prelaunch" />
+      </div>
+    );
+  }
+
   const validate = () => {
     const e: Partial<Record<Field, string>> = {};
     const name = fullName.trim();
     if (name.length < 2) e.fullName = 'Enter your full name';
     else if (!/^[\p{L}][\p{L}\p{M} .'-]*$/u.test(name)) e.fullName = 'Use letters only';
-    if (!PIN.test(form.pincode.trim())) e.pincode = 'Enter a valid 6-digit PIN code';
+    if (!PIN.test(pincode ?? '')) e.pincode = 'Enter a valid 6-digit PIN code';
     if (form.locality.trim().length < 2) e.locality = 'Enter your area or locality';
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -89,7 +105,7 @@ export default function PrelaunchPage() {
 
   const submit = async () => {
     setMessage(null);
-    if (!validate()) return;
+    if (!pinEligible || !pincode || !validate()) return;
     if (!phoneReady) return setMessage('Please verify your mobile number with an OTP.');
     if (cart.hasIssues) return setMessage('Some items in your cart need attention. Please review your cart.');
     setSubmitting(true);
@@ -97,7 +113,7 @@ export default function PrelaunchPage() {
       const r = await storeApi<Result>('/api/prelaunch/register', {
         body: {
           fullName: fullName.trim(),
-          pincode: form.pincode.trim(),
+          pincode,
           locality: form.locality.trim(),
           idToken: accountPhone ? undefined : verified?.idToken,
           expectedSubtotalPaise: cart.subtotalPaise,
@@ -160,11 +176,14 @@ export default function PrelaunchPage() {
           <p className="font-semibold text-ink">20Mart is in pre-launch.</p>
           <p className="mt-0.5">
             We are preparing to start deliveries in Gota, Ahmedabad. You can&apos;t place an order yet: saving your list collects <b>no payment</b>, places <b>no order</b> and
-            schedules <b>no delivery</b>. Registered customers become eligible for a ₹50 first-order launch coupon.
+            schedules <b>no delivery</b>.
           </p>
         </div>
       </div>
 
+      <div className="mt-3 rounded-2xl border border-line bg-surface p-3">
+        <LaunchRewardProgress lines={cart.lines} valid={!cart.hasIssues} />
+      </div>
       <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-12 lg:gap-6">
         <div className="space-y-4 lg:col-span-7">
           <section className={`${panel} space-y-3 p-4`} aria-labelledby="pl-details">
@@ -184,13 +203,14 @@ export default function PrelaunchPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="sm:col-span-1">
                 {field('pincode', 'PIN code', {
-                  value: form.pincode,
+                  value: pincode ?? '',
+                  readOnly: true,
                   inputMode: 'numeric',
                   autoComplete: 'postal-code',
                   maxLength: 6,
                   placeholder: '382481',
-                  onChange: (e) => setForm({ ...form, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) }),
                 })}
+                <button type="button" onClick={openPicker} className="mt-1 text-xs font-semibold text-brand-orange-700 hover:underline">Change PIN code</button>
               </div>
               <div className="sm:col-span-2">
                 {field('locality', 'Area / locality', {
@@ -298,16 +318,21 @@ function Confirmation({ result }: { result: Result }) {
         <h1 className="mt-3 text-xl font-semibold text-ink">Your shopping list is saved!</h1>
         {result.isUpdate && <p className="mt-1 text-xs font-medium text-brand-green">Your earlier list was updated.</p>}
         <p className="mt-2 text-sm text-ink-600">Thank you for showing interest in 20Mart. We are preparing to launch in your area.</p>
-        {result.reward.status === 'RESERVED' || result.reward.status === 'ACTIVATED' ? (
+        {!result.reward ? (
+          <p className="mt-4 rounded-xl bg-surface-muted p-3 text-left text-sm text-ink-600">
+            Add {Math.max(1, PRELAUNCH_REWARD_MIN_PRODUCTS - result.distinctProductCount)} more different {PRELAUNCH_REWARD_MIN_PRODUCTS - result.distinctProductCount === 1 ? 'product' : 'products'} and save your updated list to qualify for the launch coupon.
+          </p>
+        ) : result.reward.status === 'RESERVED' || result.reward.status === 'ACTIVATED' ? (
           <div className="mt-4 flex items-start gap-2 rounded-xl bg-brand-green/5 p-3 text-left text-sm text-ink-700">
             <Gift className="mt-0.5 h-5 w-5 shrink-0 text-brand-green" aria-hidden />
             <span>
-              Your eligible <b>₹{result.reward.amountPaise / 100}</b> first-order launch coupon will be activated when 20Mart starts accepting actual orders in your area.
+              Your <b>{formatPaise(result.reward.amountPaise)}</b> first-order launch coupon {result.reward.status === 'ACTIVATED' ? 'is active' : 'is reserved for launch'}.
+              {result.rewardMinimumPaise > 0 && <> First order minimum: {formatPaise(result.rewardMinimumPaise)}.</>}
             </span>
           </div>
         ) : (
           <p className="mt-4 rounded-xl bg-surface-muted p-3 text-left text-sm text-ink-600">
-            This mobile number&apos;s launch coupon is no longer available (it was cancelled when its earlier registration data was erased).
+            This mobile number&apos;s launch coupon is no longer available.
           </p>
         )}
         <ul className="mt-4 space-y-1.5 text-left text-sm text-ink-600">

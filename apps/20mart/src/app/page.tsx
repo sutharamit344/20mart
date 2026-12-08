@@ -14,6 +14,7 @@ import type { Metadata } from 'next';
 import { organizationJsonLd, pageMetadata, websiteJsonLd } from '../lib/seo';
 import { JsonLd } from '../components/JsonLd';
 import { TrackView } from '../components/TrackView';
+import { PrelaunchBanner } from '../components/PrelaunchBanner';
 
 // Statically rendered and refreshed every minute (plus on-demand revalidation from the admin).
 export const revalidate = 60;
@@ -71,6 +72,11 @@ export default async function HomePage() {
       {/* Category chips + hero (shared components) */}
       <div className="space-y-3 pt-3">
         <CategoryStrip categories={categories} />
+        {ordering.prelaunch && (
+          <div className="mx-auto max-w-7xl px-4 empty:hidden sm:px-6">
+            <PrelaunchBanner prelaunch page="home" />
+          </div>
+        )}
         <HomeHero products={heroProducts} orderingPaused={ordering.paused} />
       </div>
 
