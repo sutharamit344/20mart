@@ -14,6 +14,54 @@ import { IconBtn } from '../categories/CategoriesTable';
 
 type Status = 'DRAFT' | 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
 
+type BulkTier = { fromQty: number; toQty: number; unitPricePaise: number };
+type BulkTierDraft = { id: number; fromQty: string; toQty: string; rate: string };
+
+function parseQuantity(value: string): number | null {
+  if (!/^\d+$/.test(value.trim())) return null;
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number >= 2 && number <= 999 ? number : null;
+}
+
+function validateBulkPricing(
+  rows: BulkTierDraft[],
+  quoteFrom: string,
+  sellingPaise: number | null
+): { tiers: BulkTier[]; quoteFromQty: number | null; error: string | null } {
+  const reject = (error: string) => ({ tiers: [], quoteFromQty: null, error });
+  if (rows.length > 20) return reject("Add at most 20 bulk price slabs.");
+  const tiers: BulkTier[] = [];
+  for (const [index, row] of rows.entries()) {
+    const fromQty = parseQuantity(row.fromQty);
+    const toQty = parseQuantity(row.toQty);
+    const unitPricePaise = parseRupeesToPaise(row.rate);
+    if (fromQty === null || toQty === null || fromQty > toQty) {
+      return reject(`Slab ${index + 1}: enter a valid quantity range between 2 and 999.`);
+    }
+    if (unitPricePaise === null || unitPricePaise <= 0) {
+      return reject(`Slab ${index + 1}: enter a positive rate per piece.`);
+    }
+    if (sellingPaise !== null && unitPricePaise > sellingPaise) {
+      return reject(`Slab ${index + 1}: bulk rate cannot be higher than the selling price.`);
+    }
+    tiers.push({ fromQty, toQty, unitPricePaise });
+  }
+  tiers.sort((a, b) => a.fromQty - b.fromQty);
+  if (tiers.some((tier, index) => index > 0 && tier.fromQty <= tiers[index - 1].toQty)) {
+    return reject('Bulk price ranges cannot overlap.');
+  }
+
+  const quoteFromQty = quoteFrom.trim() ? parseQuantity(quoteFrom) : null;
+  if (quoteFrom.trim() && quoteFromQty === null) {
+    return reject('Enter a whole number between 2 and 999 for the quote threshold.');
+  }
+  if (quoteFromQty !== null && tiers.some((tier) => tier.toQty >= quoteFromQty)) {
+    return reject('Quote threshold must come after the last bulk price range.');
+  }
+
+  return { tiers, quoteFromQty, error: null };
+}
+
 export interface EditorProduct {
   id: string;
   name: string;
@@ -26,6 +74,8 @@ export interface EditorProduct {
   pricePointId: string | null;
   sellingPricePaise: number;
   mrpPaise: number;
+  bulkPriceTiers?: BulkTier[];
+  bulkQuoteFromQty?: number | null;
   status: Status;
   isFeatured: boolean;
   seoTitle: string | null;
@@ -91,6 +141,20 @@ export function ProductEditor({
     seoTitle: product?.seoTitle ?? '',
     seoDescription: product?.seoDescription ?? '',
   });
+
+  const [bulkRows, setBulkRows] = useState<BulkTierDraft[]>(() =>
+    (product?.bulkPriceTiers ?? []).map((tier, id) => ({
+      id,
+      fromQty: String(tier.fromQty),
+      toQty: String(tier.toQty),
+      rate: paiseToRupeeInput(tier.unitPricePaise),
+    }))
+  );
+  const nextBulkRowId = useRef(bulkRows.length);
+  const [quoteFrom, setQuoteFrom] = useState(product?.bulkQuoteFromQty?.toString() ?? '');
+  const updateBulkRow = (id: number, field: 'fromQty' | 'toQty' | 'rate', value: string) =>
+    setBulkRows((rows) => rows.map((row) => (row.id === id ? { ...row, [field]: value } : row)));
+
   const [slugTouched, setSlugTouched] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +162,17 @@ export function ProductEditor({
 
   const sellingPaise = parseRupeesToPaise(form.selling);
   const mrpPaise = parseRupeesToPaise(form.mrp);
+  const bulkPricing = validateBulkPricing(bulkRows, quoteFrom, sellingPaise);
+  const bulkPreview = !bulkPricing.error && sellingPaise !== null
+    ? [...new Set(bulkPricing.tiers.flatMap((tier, i) => i === 0
+        ? [tier.fromQty - 1, tier.fromQty, tier.toQty]
+        : [tier.fromQty, tier.toQty]))].slice(0, 8)
+      .map((qty) => {
+        const rate = bulkPricing.tiers.find((tier) => qty >= tier.fromQty && qty <= tier.toQty)?.unitPricePaise ?? sellingPaise;
+        return { qty, rate, total: qty * rate };
+      })
+    : [];
+
   const priceError =
     form.selling && sellingPaise === null
       ? 'Enter a valid amount, e.g. 20 or 19.50'
@@ -125,6 +200,10 @@ export function ProductEditor({
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (bulkPricing.error) {
+      setError(bulkPricing.error);
+      return;
+    }
     if (priceError || sellingPaise === null || mrpPaise === null) {
       setError(priceError ?? 'Enter the selling price and MRP');
       return;
@@ -143,6 +222,8 @@ export function ProductEditor({
       pricePointId: form.pricePointId || null,
       sellingPricePaise: sellingPaise,
       mrpPaise,
+      bulkPriceTiers: bulkPricing.tiers,
+      bulkQuoteFromQty: bulkPricing.quoteFromQty,
       isFeatured: form.isFeatured,
       seoTitle: form.seoTitle,
       seoDescription: form.seoDescription,
@@ -262,6 +343,68 @@ export function ProductEditor({
                   ? `Customer pays ${formatINR(sellingPaise)}${discount ? ` · ${discount}% off MRP ${formatINR(mrpPaise)}` : ''}`
                   : 'Prices are stored in paise — no rounding errors.')}
             </p>
+          </Panel>
+
+
+          <Panel title="Bulk Pricing" bodyClassName="p-3 sm:p-4 space-y-3 text-xs">
+            <p className="text-ink-600">
+              Set a per-piece rate for each quantity range. Quantities outside the ranges use the normal selling price unless a quote is required.
+            </p>
+            {bulkRows.map((row, index) => (
+              <fieldset key={row.id} className="rounded-lg border border-line-subtle p-2.5">
+                <legend className="px-1 font-semibold text-ink">Slab {index + 1}</legend>
+                <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[1fr_1fr_1.3fr_auto]">
+                  <label className={labelCls}>
+                    From Qty
+                    <input className={inputCls} type="text" inputMode="numeric" placeholder="20" value={row.fromQty} onChange={(e) => updateBulkRow(row.id, 'fromQty', e.target.value)} />
+                  </label>
+                  <label className={labelCls}>
+                    To Qty
+                    <input className={inputCls} type="text" inputMode="numeric" placeholder="49" value={row.toQty} onChange={(e) => updateBulkRow(row.id, 'toQty', e.target.value)} />
+                  </label>
+                  <label className={labelCls}>
+                    Rate per piece (₹)
+                    <input className={inputCls} type="text" inputMode="decimal" placeholder="18.00" value={row.rate} onChange={(e) => updateBulkRow(row.id, 'rate', e.target.value)} />
+                  </label>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      onClick={() => setBulkRows((rows) => rows.filter((entry) => entry.id !== row.id))}
+                      aria-label={`Remove slab ${index + 1}`}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-600 hover:bg-surface-muted hover:text-danger"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden />
+                    </button>
+                  )}
+                </div>
+              </fieldset>
+            ))}
+            {!readOnly && (
+              <Button type="button" variant="outline" size="sm" disabled={bulkRows.length >= 20} onClick={() => {
+                const id = nextBulkRowId.current++;
+                setBulkRows((rows) => [...rows, { id, fromQty: '', toQty: '', rate: '' }]);
+              }}>
+                <Plus className="h-3.5 w-3.5" aria-hidden /> Add slab
+              </Button>
+            )}
+            <label className={`${labelCls} max-w-56`}>
+              Quote required from (optional)
+              <input className={inputCls} type="text" inputMode="numeric" placeholder="100" value={quoteFrom} onChange={(e) => setQuoteFrom(e.target.value)} />
+            </label>
+            {bulkPricing.error && <p className="text-xs text-danger" role="status">{bulkPricing.error}</p>}
+            {fe('bulkPriceTiers')}
+            {fe('bulkQuoteFromQty')}
+            {!bulkPricing.error && (bulkPreview.length > 0 || bulkPricing.quoteFromQty !== null) && (
+              <div className="rounded-lg bg-surface-muted p-2.5">
+                <p className="font-semibold text-ink">Price preview</p>
+                <ul className="mt-1 space-y-0.5 text-ink-600">
+                  {bulkPreview.map(({ qty, rate, total }) => (
+                    <li key={qty}>{qty} × {formatINR(rate)} = <strong>{formatINR(total)}</strong></li>
+                  ))}
+                  {bulkPricing.quoteFromQty !== null && <li>{bulkPricing.quoteFromQty}+ pieces: Request a quote</li>}
+                </ul>
+              </div>
+            )}
           </Panel>
 
           <Panel title="SEO" bodyClassName="p-3 sm:p-4 space-y-3 text-xs">

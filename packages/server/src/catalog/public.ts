@@ -1,5 +1,5 @@
 import { prisma, type Prisma } from '@20mart/database';
-import {
+import { readBulkPriceTiers,
   discountPercent,
   stockStateOf,
   type Paginated,
@@ -179,6 +179,8 @@ export async function getPublicProduct(slug: string): Promise<StorefrontProductD
     select: {
       ...cardSelect,
       sku: true,
+      bulkPriceTiers: true,
+      bulkQuoteFromQty: true,
       description: true,
       seoTitle: true,
       seoDescription: true,
@@ -202,6 +204,8 @@ export async function getPublicProduct(slug: string): Promise<StorefrontProductD
   return {
     ...card,
     sku: p.sku,
+    bulkPriceTiers: readBulkPriceTiers(p.bulkPriceTiers),
+    bulkQuoteFromQty: p.bulkQuoteFromQty,
     description: p.description,
     seoTitle: p.seoTitle,
     seoDescription: p.seoDescription,

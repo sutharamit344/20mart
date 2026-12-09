@@ -1,6 +1,7 @@
 import { createHash, randomInt } from 'node:crypto';
 import { prisma, Prisma, type OrderStatus } from '@20mart/database';
 import { z } from 'zod';
+import { bulkUnitPrice, readBulkPriceTiers } from '@20mart/shared';
 import { evaluateCart, findCartId, type CartLine } from './cart';
 import { getOwnAddress } from './addresses';
 import { lockAndEvaluateCoupon, recordRedemption, reverseRedemption } from './coupon-engine';
@@ -216,8 +217,8 @@ export interface PlaceOrderResult {
 export async function assertLinesCurrent(tx: Tx, lines: CartLine[]) {
   const productIds = [...new Set(lines.map((l) => l.productId))];
   const variantIds = [...new Set(lines.map((l) => l.variantId).filter((v): v is string => !!v))];
-  const products = await tx.$queryRaw<{ id: string; price: number; status: string }[]>`
-    SELECT "id", "sellingPricePaise" AS price, "status"::text AS status FROM "Product"
+  const products = await tx.$queryRaw<{ id: string; price: number; status: string; bulkPriceTiers: unknown; bulkQuoteFromQty: number | null }[]>`
+    SELECT "id", "sellingPricePaise" AS price, "status"::text AS status, "bulkPriceTiers", "bulkQuoteFromQty" FROM "Product"
      WHERE "id" IN (${Prisma.join(productIds)}) ORDER BY "id" FOR SHARE`;
   const variants = variantIds.length
     ? await tx.$queryRaw<{ id: string; price: number; status: string }[]>`
@@ -233,7 +234,10 @@ export async function assertLinesCurrent(tx: Tx, lines: CartLine[]) {
     if (!prod || prod.status !== 'ACTIVE' || !row || row.status !== 'ACTIVE') {
       throw new AppError(409, 'CART_NEEDS_ATTENTION', `${label} is no longer available. Please review your cart.`, { issues: [`${label}: no longer available`] });
     }
-    if (row.price !== l.unitPricePaise) {
+    if (prod.bulkQuoteFromQty && l.quantity >= prod.bulkQuoteFromQty) {
+      throw new AppError(409, 'BULK_QUOTE_REQUIRED', String(label) + ': contact support for a bulk quote.');
+    }
+    if (bulkUnitPrice(row.price, readBulkPriceTiers(prod.bulkPriceTiers), l.quantity) !== l.unitPricePaise) {
       throw new AppError(409, 'PRICE_CHANGED', `The price of ${label} just changed. Please review your cart before placing the order.`, {
         issues: [`${label}: price changed`],
       });

@@ -410,6 +410,8 @@ model Product {
   mrpPaise          Int
   status            ProductStatus @default(DRAFT)
   isFeatured        Boolean       @default(false)
+  bulkPriceTiers    Json          @default("[]")
+  bulkQuoteFromQty  Int?
   seoTitle          String?
   seoDescription    String?
   publishedAt       DateTime?

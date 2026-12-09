@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Breadcrumb, Button } from '@20mart/ui';
 import { useStore } from '../../lib/store';
 import {
@@ -27,6 +27,16 @@ export default function ContactPage() {
     email: string;
     subject: string;
   } | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const product = params.get('bulkProduct')?.trim().slice(0, 230);
+    const quantity = Number(params.get('bulkQty'));
+    if (product && Number.isSafeInteger(quantity) && quantity >= 2 && quantity <= 999) {
+      setSubject('Partnership & Bulk Procurement');
+      setMessage((previous) => previous || ('Product: ' + product + '\nQuantity: ' + quantity + '\nDelivery PIN: '));
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

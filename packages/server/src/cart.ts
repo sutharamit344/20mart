@@ -1,5 +1,5 @@
 import { prisma, Prisma } from '@20mart/database';
-import { formatPaise, type AppliedCoupon, type CartLine, type CartLineState, type CartView } from '@20mart/shared';
+import { BULK_MAX_QTY, bulkCartLimit, bulkUnitPrice, readBulkPriceTiers, formatPaise, type AppliedCoupon, type CartLine, type CartLineState, type CartView } from '@20mart/shared';
 import { z } from 'zod';
 import { randomToken, sha256 } from './crypto';
 import { AppError, badRequest, conflict, notFound } from './errors';
@@ -24,9 +24,9 @@ export type { CartLine, CartLineState, CartView } from '@20mart/shared';
 export const addItemInput = z.object({
   productId: z.string().uuid(),
   variantId: z.string().uuid().nullish().transform((v) => v ?? null),
-  quantity: z.coerce.number().int().min(1).max(100).default(1),
+  quantity: z.coerce.number().int().min(1).max(BULK_MAX_QTY).default(1),
 });
-export const setQuantityInput = z.object({ quantity: z.coerce.number().int().min(0).max(100) });
+export const setQuantityInput = z.object({ quantity: z.coerce.number().int().min(0).max(BULK_MAX_QTY) });
 
 const lineSelect = {
   id: true,
@@ -41,6 +41,8 @@ const lineSelect = {
       status: true,
       categoryId: true,
       sellingPricePaise: true,
+      bulkPriceTiers: true,
+      bulkQuoteFromQty: true,
       mrpPaise: true,
       category: { select: { status: true } },
       brand: { select: { status: true, name: true } },
@@ -67,12 +69,17 @@ type LineRow = Prisma.CartItemGetPayload<{ select: typeof lineSelect }>;
  * warehouse that would fulfil the order (or the best active warehouse when no location is set).
  * `atLocation` switches the wording to the customer's delivery location.
  */
-export function evaluateLine(row: LineRow, maxPerLine: number, inv: StockRow | null, atLocation = false, ignoreStock = false): CartLine {
+type PricingLineRow = Omit<LineRow, "product"> & { product: Omit<LineRow["product"], "bulkPriceTiers" | "bulkQuoteFromQty"> & Partial<Pick<LineRow["product"], "bulkPriceTiers" | "bulkQuoteFromQty">> };
+
+export function evaluateLine(row: PricingLineRow, maxPerLine: number, inv: StockRow | null, atLocation = false, ignoreStock = false): CartLine {
   const p = row.product;
   const v = row.variant;
-  // Pre-launch (ignoreStock): no stock is held, so only the per-line limit applies.
+  const tiers = readBulkPriceTiers(p.bulkPriceTiers);
+  const basePrice = v?.sellingPricePaise ?? p.sellingPricePaise;
+  maxPerLine = Math.min(bulkCartLimit(maxPerLine, tiers, p.bulkQuoteFromQty), Math.floor(2_147_483_647 / Math.max(basePrice, 1)));
+  // Pre-launch: no stock is held; checkout still rejects purchase attempts.
   const sellable = ignoreStock ? maxPerLine : (inv?.sellable ?? 0);
-  const unit = v ? v.sellingPricePaise : p.sellingPricePaise;
+  const unit = bulkUnitPrice(basePrice, tiers, row.quantity);
   const mrp = v ? v.mrpPaise : p.mrpPaise;
   const visible =
     p.status === 'ACTIVE' &&
@@ -86,6 +93,9 @@ export function evaluateLine(row: LineRow, maxPerLine: number, inv: StockRow | n
   if (!visible) {
     state = 'unavailable';
     message = 'This item is no longer available';
+  } else if (p.bulkQuoteFromQty && row.quantity >= p.bulkQuoteFromQty) {
+    state = 'insufficient';
+    message = 'This quantity requires a bulk quote. Contact support or reduce the quantity.';
   } else if (sellable <= 0) {
     state = 'out_of_stock';
     message = atLocation ? 'Not available for delivery to your location' : 'Out of stock';
@@ -230,6 +240,8 @@ async function loadPurchasable(productId: string, variantId: string | null, loc:
       status: true,
       categoryId: true,
       sellingPricePaise: true,
+      bulkPriceTiers: true,
+      bulkQuoteFromQty: true,
       category: { select: { status: true } },
       brand: { select: { status: true } },
       variants: { where: { status: 'ACTIVE' }, select: { id: true, sellingPricePaise: true } },
@@ -247,14 +259,16 @@ async function loadPurchasable(productId: string, variantId: string | null, loc:
   } else if (variantId) {
     throw notFound('Product option');
   }
+  const tiers = readBulkPriceTiers(product.bulkPriceTiers);
+  const quoteFrom = product.bulkQuoteFromQty;
   // Pre-launch: nothing is sold, so stock never limits a shopping list (the per-line limit still does).
-  if (ignoreStock) return { name: product.name, categoryId: product.categoryId, price, sellable: Number.MAX_SAFE_INTEGER, atLocation: false };
+  if (ignoreStock) return { name: product.name, categoryId: product.categoryId, price, tiers, quoteFrom, sellable: Number.MAX_SAFE_INTEGER, atLocation: false };
   // At a covered delivery location only that location's warehouses count; otherwise any active warehouse.
   const pin = validPin(loc);
   const candidates = pin ? (await warehouseCandidates(pin)).filter((c) => !c.atCapacity) : [];
   const rows = await stockRows([productId], candidates.length ? candidates.map((c) => c.id) : 'active');
   const sellable = bestLineStock(rows, productId, variantId)?.sellable ?? 0;
-  return { name: product.name, categoryId: product.categoryId, price, sellable, atLocation: candidates.length > 0 };
+  return { name: product.name, categoryId: product.categoryId, price, tiers, quoteFrom, sellable, atLocation: candidates.length > 0 };
 }
 
 /* ─────────────────────────────── Analytics ─────────────────────────────── */
@@ -283,7 +297,9 @@ function assertQuantityTracked(
   maxPerLine: number
 ) {
   try {
-    assertQuantity(t.desiredQty, item.sellable, maxPerLine, item.name, item.atLocation);
+    if (item.quoteFrom && t.desiredQty >= item.quoteFrom) throw new AppError(409, 'BULK_QUOTE_REQUIRED', 'This quantity requires a bulk quote. Contact support or reduce the quantity.');
+    const limit = Math.min(bulkCartLimit(maxPerLine, item.tiers, item.quoteFrom), Math.floor(2_147_483_647 / Math.max(item.price, 1)));
+    assertQuantity(t.desiredQty, item.sellable, limit, item.name, item.atLocation);
   } catch (e) {
     if (e instanceof AppError && STOCK_ERRORS.has(e.code)) {
       const increase = t.desiredQty - t.previousQty;
@@ -395,11 +411,12 @@ export async function addItem(owner: CartOwner | null, raw: unknown, loc: CartLo
   );
   const { cartId, newGuestToken } = known.cartId ? { cartId: known.cartId, newGuestToken: known.newGuestToken } : await ensureCart(owner);
   const where = { cartId, productId: input.productId, variantId: input.variantId };
+  const addedPrice = bulkUnitPrice(item.price, item.tiers, newQty);
   if (existing) {
-    await prisma.cartItem.update({ where: { id: existing.id }, data: { quantity: newQty, addedPricePaise: item.price } });
+    await prisma.cartItem.update({ where: { id: existing.id }, data: { quantity: newQty, addedPricePaise: addedPrice } });
   } else {
     try {
-      await prisma.cartItem.create({ data: { ...where, quantity: newQty, addedPricePaise: item.price } });
+      await prisma.cartItem.create({ data: { ...where, quantity: newQty, addedPricePaise: addedPrice } });
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         throw conflict('This item was just added. Please refresh your cart.');
@@ -417,7 +434,7 @@ export async function addItem(owner: CartOwner | null, raw: unknown, loc: CartLo
       cartId,
       pincode: pincode ?? undefined,
       quantity: input.quantity,
-      unitPricePaise: item.price,
+      unitPricePaise: addedPrice,
       metadata: { source, outsideLaunch: await isOutsideLaunchPin(pincode ?? ctx?.pincode ?? null, settings.prelaunchMode) },
     },
   ]);
@@ -488,7 +505,7 @@ export async function setQuantity(owner: CartOwner | null, itemId: string, raw: 
             cartId,
             pincode: pincode ?? undefined,
             quantity: quantity - previous,
-            unitPricePaise: item?.price,
+            unitPricePaise: item ? bulkUnitPrice(item.price, item.tiers, quantity) : undefined,
             metadata: { source: 'quantity_update', outsideLaunch: await isOutsideLaunchPin(pincode ?? ctx?.pincode ?? null, settings.prelaunchMode) },
           },
         ];
@@ -532,7 +549,6 @@ export async function mergeGuestCart(guestToken: string | null | undefined, user
   if (!guestToken) return { merged: 0, dropped: 0 };
   const guestCartId = await findCartId({ guestToken });
   if (!guestCartId) return { merged: 0, dropped: 0 };
-  const settings = await getStoreSettings();
   const guestLines = await loadCartLines(guestCartId);
   const { cartId } = await ensureCart({ userId });
   let merged = 0;
@@ -545,7 +561,7 @@ export async function mergeGuestCart(guestToken: string | null | undefined, user
       }
       const sellable = g.maxQty; // already min(stock, cap)
       const existing = await tx.cartItem.findFirst({ where: { cartId, productId: g.productId, variantId: g.variantId }, select: { id: true, quantity: true } });
-      const qty = Math.min((existing?.quantity ?? 0) + g.quantity, sellable, settings.maxQtyPerLine);
+      const qty = Math.min((existing?.quantity ?? 0) + g.quantity, sellable);
       if (qty <= 0) {
         dropped++;
         continue;

@@ -61,7 +61,8 @@ interface ProductDetailViewProps {
   relatedProducts: StorefrontProduct[];
 }
 
-const MAX_QTY = 10;
+const DEFAULT_MAX_QTY = 10;
+const BULK_MAX_QTY = 999;
 
 export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ product, relatedProducts }) => {
   const { cart, addToCart, setLineQuantity, toggleWishlist, isWishlisted, cartBusy } = useStore();
@@ -83,7 +84,31 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ product, r
   const inCartQty = cartLine?.quantity ?? 0;
   const inCart = inCartQty > 0 && !outOfStock;
 
-  const [quantity, setQuantity] = useState(1);
+  const [quantityInput, setQuantity] = useState<number | ''>(1);
+  const quantity = quantityInput === '' ? 1 : quantityInput;
+  const tiers = product.bulkPriceTiers ?? [];
+  const quoteFrom = product.bulkQuoteFromQty ?? null;
+  const hasBulkPricing = tiers.length > 0 || quoteFrom != null;
+  const maxQty = hasBulkPricing ? BULK_MAX_QTY : DEFAULT_MAX_QTY;
+  const maxCartQty = quoteFrom == null ? maxQty : Math.max(0, Math.min(maxQty, quoteFrom - 1));
+  const rows: { fromQty: number; toQty: number; unitPricePaise: number; hasTier: boolean }[] = [];
+  let nextQty = 1;
+  for (const tier of tiers) {
+    if (nextQty < tier.fromQty) {
+      rows.push({ fromQty: nextQty, toQty: tier.fromQty - 1, unitPricePaise: price, hasTier: false });
+    }
+    rows.push({ ...tier, unitPricePaise: Math.min(tier.unitPricePaise, price), hasTier: true });
+    nextQty = tier.toQty + 1;
+  }
+  if (nextQty <= maxCartQty) {
+    rows.push({ fromQty: nextQty, toQty: maxCartQty, unitPricePaise: price, hasTier: false });
+  }
+  const selectedQty = inCart ? inCartQty : quantity;
+  const quoteRequired = quoteFrom != null && selectedQty >= quoteFrom;
+  const quoteUrl = '/contact?' + new URLSearchParams({ bulkProduct: variant ? product.name + ' (' + variant.name + ')' : product.name, bulkQty: String(Math.max(selectedQty, quoteFrom ?? 1)) }).toString();
+  const activeRow = !quoteRequired ? rows.find((row) => selectedQty >= row.fromQty && selectedQty <= row.toQty) : undefined;
+  const unitPrice = inCart && cartLine ? cartLine.unitPricePaise : activeRow?.unitPricePaise ?? price;
+  const qtyTotal = unitPrice * selectedQty;
   const [isStickyVisible, setIsStickyVisible] = useState(false);
   const mainActionsRef = useRef<HTMLDivElement>(null);
   const wishlisted = isWishlisted(product.id);
@@ -100,7 +125,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ product, r
 
   // The server re-prices and checks stock; quantities above what is available are rejected with a clear message.
   const add = async () => {
-    if (outOfStock || cartBusy) return;
+    if (outOfStock || cartBusy || quoteRequired) return;
     if (await addToCart(product.id, quantity, variant?.id ?? null)) setQuantity(1);
   };
 
@@ -157,6 +182,37 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ product, r
             </div>
             <p className="text-2xs text-ink-500">Inclusive of all taxes</p>
           </div>
+
+          {hasBulkPricing && (
+            <section className="overflow-hidden rounded-xl border border-line-subtle" aria-labelledby="pd-bulk-price">
+              <h2 id="pd-bulk-price" className="px-3 pt-2.5 text-sm font-semibold text-ink">Bulk Price</h2>
+              <table className="w-full text-sm">
+                <thead className="text-left text-2xs text-ink-500">
+                  <tr><th scope="col" className="px-3 py-1.5">Quantity</th><th scope="col" className="px-3 py-1.5">Rate per piece</th></tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.fromQty} className={activeRow === row ? 'bg-brand-orange-50 font-semibold' : ''}>
+                      <th scope="row" className="px-3 py-1.5 text-left">
+                        {row.fromQty === row.toQty ? row.fromQty : <>{row.fromQty}–{row.toQty}</>}
+                        {!row.hasTier && <span className="ml-2 text-2xs font-normal text-ink-500">Regular</span>}
+                      </th>
+                      <td className="px-3 py-1.5">{formatPaise(row.unitPricePaise)}</td>
+                    </tr>
+                  ))}
+                  {quoteFrom != null && (
+                    <tr className={quoteRequired ? 'bg-brand-orange-50 font-semibold' : ''}>
+                      <th scope="row" className="px-3 py-1.5 text-left">{quoteFrom}+</th>
+                      <td className="px-3 py-1.5"><Link href={quoteUrl} className="font-semibold text-brand-orange-700 underline">Request a quote</Link></td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+              <p className="border-t border-line-subtle px-3 py-2 text-sm font-semibold tabular-nums" aria-live="polite">
+                {quoteRequired ? 'Final rate and availability confirmed by our team.' : <>{selectedQty} × {formatPaise(unitPrice)} = {formatPaise(qtyTotal)}</>}
+              </p>
+            </section>
+          )}
 
           {/* Availability + delivery */}
           <div className="flex flex-col gap-1.5 rounded-xl bg-surface-page px-3 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
@@ -226,18 +282,36 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ product, r
               >
                 <Minus className="h-4 w-4" />
               </button>
-              <span className="w-8 text-center text-sm font-semibold tabular-nums text-ink" aria-live="polite">
-                {inCart ? inCartQty : quantity}
-              </span>
+              {!inCart && hasBulkPricing ? (
+                <input
+                  aria-label="Quantity"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={3}
+                  value={quantityInput}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (value === '') setQuantity('');
+                    else if (/^\d{1,3}$/.test(value)) setQuantity(Math.max(1, Math.min(maxQty, Number(value))));
+                  }}
+                  onBlur={() => { if (quantityInput === '') setQuantity(1); }}
+                  disabled={outOfStock && quoteFrom == null}
+                  className="w-12 bg-transparent text-center text-sm font-semibold tabular-nums text-ink"
+                />
+              ) : (
+                <span className="w-8 text-center text-sm font-semibold tabular-nums text-ink" aria-live="polite">
+                  {selectedQty}
+                </span>
+              )}
               <button
                 type="button"
                 aria-label="Increase quantity"
-                disabled={inCart ? inCartQty >= MAX_QTY || cartBusy : quantity >= MAX_QTY || outOfStock}
+                disabled={inCart ? inCartQty >= maxCartQty || cartBusy : quantity >= maxQty || (outOfStock && quoteFrom == null)}
                 onClick={() => {
                   if (inCart && cartLine) {
-                    void setLineQuantity(cartLine.id, Math.min(MAX_QTY, inCartQty + 1));
+                    void setLineQuantity(cartLine.id, Math.min(maxCartQty, inCartQty + 1));
                   } else {
-                    setQuantity(Math.min(MAX_QTY, quantity + 1));
+                    setQuantity(Math.min(maxQty, quantity + 1));
                   }
                 }}
                 className={qtyBtn}
@@ -255,6 +329,10 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ product, r
                 <span className="truncate">
                   Go to cart <span className="font-normal text-white/80">({inCartQty} in cart)</span>
                 </span>
+              </Link>
+            ) : quoteRequired ? (
+              <Link href={quoteUrl} className="flex h-11 flex-1 items-center justify-center rounded-xl bg-brand-orange px-3 text-sm font-semibold text-white">
+                Request a quote
               </Link>
             ) : (
               <button
@@ -323,15 +401,15 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ product, r
           <div className="mx-auto flex max-w-md items-center justify-between gap-2.5">
             <div className="min-w-0 leading-tight">
               <span className="block text-2xs text-ink-500">
-                {(inCart ? inCartQty : quantity) > 1 ? `${inCart ? inCartQty : quantity} × ${formatPaise(price)}` : 'Price'}
+                {quoteRequired ? 'Bulk order' : selectedQty > 1 ? `${selectedQty} × ${formatPaise(unitPrice)}` : 'Price'}
               </span>
               <span className="flex items-baseline gap-1.5">
                 <span className="text-base font-bold tabular-nums text-ink">
-                  {formatPaise(price * (inCart ? inCartQty : quantity))}
+                  {quoteRequired ? 'Quote required' : formatPaise(qtyTotal)}
                 </span>
-                {mrp > price && (
+                {!quoteRequired && mrp > unitPrice && (
                   <span className="text-xs tabular-nums text-ink-400 line-through">
-                    {formatPaise(mrp * (inCart ? inCartQty : quantity))}
+                    {formatPaise(mrp * selectedQty)}
                   </span>
                 )}
               </span>
@@ -353,9 +431,9 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ product, r
                   <button
                     type="button"
                     aria-label="Increase quantity"
-                    disabled={inCartQty >= MAX_QTY || cartBusy}
+                    disabled={inCartQty >= maxCartQty || cartBusy}
                     tabIndex={isStickyVisible ? 0 : -1}
-                    onClick={() => cartLine && void setLineQuantity(cartLine.id, Math.min(MAX_QTY, inCartQty + 1))}
+                    onClick={() => cartLine && void setLineQuantity(cartLine.id, Math.min(maxCartQty, inCartQty + 1))}
                     className="flex h-full w-9 items-center justify-center text-ink-600 transition-colors hover:bg-surface-muted disabled:opacity-40 cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -370,11 +448,15 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ product, r
                   Go to cart
                 </Link>
               </div>
+            ) : quoteRequired ? (
+              <Link href={quoteUrl} tabIndex={isStickyVisible ? 0 : -1} className="flex h-11 items-center rounded-xl bg-brand-orange px-3 text-sm font-semibold text-white">
+                Request a quote
+              </Link>
             ) : (
               <button
                 type="button"
                 onClick={add}
-                disabled={outOfStock}
+                disabled={outOfStock || cartBusy}
                 tabIndex={isStickyVisible ? 0 : -1}
                 className="flex h-11 max-w-[200px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-brand-orange px-4 text-sm font-semibold text-white shadow-sm active:scale-[0.98] disabled:bg-surface-muted disabled:text-ink-400 disabled:shadow-none"
               >

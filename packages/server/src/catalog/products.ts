@@ -1,5 +1,5 @@
 import { prisma, Prisma } from '@20mart/database';
-import { SKU_REGEX, slugify, stockStateOf, type StockState } from '@20mart/shared';
+import { BULK_MAX_QTY, readBulkPriceTiers, SKU_REGEX, slugify, stockStateOf, type BulkPriceTier, type StockState } from '@20mart/shared';
 import { z } from 'zod';
 import type { AdminContext } from '../auth/admin';
 import { audit } from '../audit';
@@ -15,6 +15,18 @@ const skuField = z
   .toUpperCase()
   .regex(SKU_REGEX, 'SKU: 2–40 chars, letters, numbers, - or _');
 
+const bulkQty = z.number().int().min(2).max(BULK_MAX_QTY);
+const bulkSlabs = z.array(z.object({ fromQty: bulkQty, toQty: bulkQty, unitPricePaise: paise })).max(20);
+export function checkBulkPrices(tiers: BulkPriceTier[], quoteFrom: number | null, base: number) {
+  const sorted = [...tiers].sort((a, b) => a.fromQty - b.fromQty);
+  for (const [i, row] of sorted.entries()) {
+    if (row.toQty < row.fromQty) throw badRequest('Bulk slab end must be at or above its start');
+    if (i > 0 && row.fromQty <= sorted[i - 1]!.toQty) throw badRequest('Bulk quantity ranges must not overlap');
+    if (row.unitPricePaise > base) throw badRequest('Bulk rate cannot exceed the regular selling price');
+    if (quoteFrom !== null && row.toQty >= quoteFrom) throw badRequest('The quote threshold must be above every bulk slab');
+  }
+  return sorted;
+}
 const productBase = z.object({
   name: z.string().trim().min(2).max(150),
   slug: slugField.optional(),
@@ -26,6 +38,8 @@ const productBase = z.object({
   pricePointId: idParam.nullish().transform((v) => v ?? null),
   sellingPricePaise: paise,
   mrpPaise: paise,
+  bulkPriceTiers: bulkSlabs.optional(),
+  bulkQuoteFromQty: bulkQty.nullable().optional(),
   isFeatured: z.boolean().default(false),
   seoTitle: optionalText(70),
   seoDescription: optionalText(160),
@@ -173,6 +187,8 @@ export async function getProductForAdmin(id: string) {
       isFeatured: true,
       seoTitle: true,
       seoDescription: true,
+      bulkPriceTiers: true,
+      bulkQuoteFromQty: true,
       publishedAt: true,
       createdAt: true,
       updatedAt: true,
@@ -199,7 +215,7 @@ export async function getProductForAdmin(id: string) {
     },
   });
   if (!p) throw notFound('Product');
-  return { ...p, stock: summariseStock(p.inventories) };
+  return { ...p, bulkPriceTiers: readBulkPriceTiers(p.bulkPriceTiers), stock: summariseStock(p.inventories) };
 }
 
 async function assertReferences(data: { categoryId?: string; brandId?: string | null; pricePointId?: string | null }) {
@@ -227,6 +243,7 @@ async function assertSkuFree(sku: string, except?: { productId?: string; variant
 
 export async function createProduct(actor: AdminContext, raw: unknown) {
   const input = productCreateInput.parse(raw);
+  if (input.bulkPriceTiers) input.bulkPriceTiers = checkBulkPrices(input.bulkPriceTiers, input.bulkQuoteFromQty ?? null, input.sellingPricePaise);
   await assertReferences(input);
   await assertSkuFree(input.sku);
   const slug = input.slug ?? slugify(input.name);
@@ -245,10 +262,12 @@ export async function updateProduct(actor: AdminContext, id: string, raw: unknow
   if (!Object.keys(input).length) throw badRequest('Nothing to update');
   const current = await prisma.product.findUnique({
     where: { id },
-    select: { sellingPricePaise: true, mrpPaise: true, slug: true, status: true },
+    select: { sellingPricePaise: true, mrpPaise: true, slug: true, status: true, bulkPriceTiers: true, bulkQuoteFromQty: true },
   });
   if (!current) throw notFound('Product');
   const selling = input.sellingPricePaise ?? current.sellingPricePaise;
+  const tiers = checkBulkPrices(input.bulkPriceTiers ?? readBulkPriceTiers(current.bulkPriceTiers), input.bulkQuoteFromQty === undefined ? current.bulkQuoteFromQty : input.bulkQuoteFromQty, selling);
+  if (input.bulkPriceTiers) input.bulkPriceTiers = tiers;
   const mrp = input.mrpPaise ?? current.mrpPaise;
   if (mrp < selling) {
     throw new AppError(400, 'VALIDATION_ERROR', 'MRP must be greater than or equal to the selling price', {

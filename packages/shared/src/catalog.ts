@@ -31,7 +31,23 @@ export interface StorefrontVariant {
   stockState: StockState;
 }
 
+export const BULK_MAX_QTY = 999;
+export interface BulkPriceTier { fromQty: number; toQty: number; unitPricePaise: number }
+export function readBulkPriceTiers(value: unknown): BulkPriceTier[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((v): v is BulkPriceTier => v != null && Number.isSafeInteger(v.fromQty) &&
+    Number.isSafeInteger(v.toQty) && v.fromQty >= 2 && v.toQty >= v.fromQty && v.toQty <= BULK_MAX_QTY &&
+    Number.isSafeInteger(v.unitPricePaise) && v.unitPricePaise > 0);
+}
+export function bulkUnitPrice(base: number, tiers: BulkPriceTier[], quantity: number) {
+  return Math.min(base, tiers.find((t) => quantity >= t.fromQty && quantity <= t.toQty)?.unitPricePaise ?? base);
+}
+export function bulkCartLimit(regular: number, tiers: BulkPriceTier[], quoteFrom: number | null | undefined) {
+  return Math.min(tiers.length || quoteFrom ? BULK_MAX_QTY : regular, quoteFrom ? quoteFrom - 1 : BULK_MAX_QTY);
+}
 export interface StorefrontProductDetail extends StorefrontProduct {
+  bulkPriceTiers?: BulkPriceTier[];
+  bulkQuoteFromQty?: number | null;
   description: string | null;
   sku: string;
   images: { url: string; alt: string }[];
