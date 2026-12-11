@@ -42,6 +42,7 @@ export function AuthPanel() {
   const errorCode = params.get('error');
   const error = errorCode ? ERROR_MESSAGES[errorCode] ?? ERROR_MESSAGES.failed : null;
   const returnTo = params.get('returnTo') ?? '/account';
+  const inquirySignIn = returnTo === '/contact' || returnTo.startsWith('/contact?');
   const otpStep = phoneSignInEnabled && phoneStep === 'otp';
 
   // Already signed in → go straight to the destination.
@@ -68,7 +69,7 @@ export function AuthPanel() {
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-ink">{otpStep ? 'Verify your mobile number' : 'Welcome to 20Mart'}</h1>
           {!otpStep && (
-            <p className="text-xs text-ink-500">{phoneSignInEnabled ? 'Sign in or create your account.' : 'Sign in or create your account in one tap with Google.'}</p>
+            <p className="text-xs text-ink-500">{inquirySignIn ? 'Sign in with your mobile number to continue to your inquiry.' : phoneSignInEnabled ? 'Sign in or create your account.' : 'Sign in or create your account in one tap with Google.'}</p>
           )}
         </div>
 
@@ -81,7 +82,9 @@ export function AuthPanel() {
 
         {phoneSignInEnabled && <PhoneSignIn returnTo={returnTo} onStepChange={setPhoneStep} />}
 
-        {!otpStep && (
+        {inquirySignIn && !phoneSignInEnabled && <p role="alert" className="text-xs text-danger">Mobile sign-in is temporarily unavailable. Please try again later.</p>}
+
+        {!otpStep && !inquirySignIn && (
           <>
             {phoneSignInEnabled && (
               <div className="flex items-center gap-3 text-2xs font-semibold uppercase tracking-wider text-ink-400" aria-hidden="true">

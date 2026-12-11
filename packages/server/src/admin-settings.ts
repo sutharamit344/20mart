@@ -15,6 +15,14 @@ import { PINCODE_REGEX } from './settings';
 const pin = z.string().trim().regex(PINCODE_REGEX, 'Each PIN code must be 6 digits and not start with 0');
 
 export const CONFIG_SECTIONS = {
+  custom_kit_discount: z.object({
+    enabled: z.boolean().default(false),
+    minProducts: z.number().int().min(2).max(20).default(3),
+    minSubtotalPaise: z.number().int().min(2).max(10_000_000).default(19_900),
+    amountPaise: z.number().int().min(1).max(10_000_000).default(2_000),
+  }).strict().refine((r) => r.amountPaise < r.minSubtotalPaise, {
+    path: ['amountPaise'], message: 'Discount must be less than the minimum kit subtotal.',
+  }),
   /** Pre-launch launch target used by the demand dashboard. */
   prelaunch_target: z.object({
     areaName: z.string().trim().min(2, 'Enter the launch area').max(80).default('Gota, Ahmedabad'),
@@ -87,4 +95,6 @@ export async function listConfigHistory(section?: ConfigSection, limit = 50) {
 }
 
 /** Pre-launch launch target (area, PIN codes, goal) — the single source for the demand dashboard. */
+export const getCustomKitDiscount = async (db: Db = prisma) => (await getConfigSection('custom_kit_discount', db)).values;
+
 export const getLaunchTarget = async (db: Db = prisma) => (await getConfigSection('prelaunch_target', db)).values;

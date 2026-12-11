@@ -392,6 +392,7 @@ export const Header: React.FC<{ categories: HeaderCategory[]; orderingPaused?: b
             <nav aria-label="Primary" className="hidden shrink-0 items-center md:flex">
               {navLink('/shop', 'Shop', isShopPath(pathname))}
               {navLink('/deals', 'Daily Deals', isDealsPath(pathname))}
+              {navLink('/kits', 'Kits', pathname.startsWith('/kits'))}
             </nav>
 
             <div className="hidden min-w-0 flex-1 md:block md:max-w-xl md:mx-auto">
@@ -483,6 +484,7 @@ export const Header: React.FC<{ categories: HeaderCategory[]; orderingPaused?: b
               <nav aria-label="Menu" className="space-y-0.5">
                 {drawerLink('/', 'Home', pathname === '/')}
                 {drawerLink('/shop', 'Shop all products', isShopPath(pathname))}
+                {drawerLink('/kits', 'Ready-made Kits', pathname.startsWith('/kits'))}
                 {drawerLink(
                   '/deals',
                   <>

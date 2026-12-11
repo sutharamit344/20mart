@@ -138,6 +138,7 @@ export default function CheckoutPage() {
   }
 
   const { cart, delivery } = summary;
+  const kitSavings = cart.customKitSavingsPaise ?? 0;
   const selected = summary.addresses.find((a) => a.id === addressId) ?? null;
 
   return (
@@ -166,7 +167,7 @@ export default function CheckoutPage() {
                   <div className="flex items-start justify-between gap-3 rounded-xl bg-brand-orange-50/60 p-3 text-xs">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-semibold text-ink">{selected.name}</span>
+                        <span className="break-words text-sm font-semibold text-ink">{selected.name}</span>
                         <span className="rounded bg-surface-muted px-1.5 py-0.5 text-2xs font-medium uppercase text-ink-500">
                           {selected.type}
                         </span>
@@ -324,13 +325,13 @@ export default function CheckoutPage() {
                     {l.imageUrl ? <Image src={resolveImageSrc(l.imageUrl)} alt="" fill sizes="48px" className="object-contain p-1 mix-blend-multiply" /> : null}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-ink-800">{l.name}</p>
+                    <p className="line-clamp-2 break-words text-sm font-medium text-ink-800" title={l.name}>{l.name}</p>
                     <p className="text-xs tabular-nums text-ink-500">
                       {l.variantName ? `${l.variantName} · ` : ''}Qty {l.quantity} × {formatPaise(l.unitPricePaise)}
                     </p>
                     {l.state !== 'ok' && <p className="text-xs font-medium text-warning">{l.message}</p>}
                   </div>
-                  <span className="text-sm font-semibold tabular-nums text-ink">{formatPaise(l.lineTotalPaise)}</span>
+                  <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">{formatPaise(l.lineTotalPaise)}</span>
                 </li>
               ))}
             </ul>
@@ -374,8 +375,12 @@ export default function CheckoutPage() {
           <dl className="space-y-2 text-sm">
             <div className="flex justify-between">
               <dt className="text-ink-500">Items ({cart.totalQuantity})</dt>
-              <dd className="font-medium tabular-nums text-ink">{formatPaise(cart.subtotalPaise)}</dd>
+              <dd className="font-medium tabular-nums text-ink">{formatPaise(cart.subtotalPaise + kitSavings)}</dd>
             </div>
+            {kitSavings > 0 && <div className="flex justify-between">
+              <dt className="text-ink-500">Custom kit discount</dt>
+              <dd className="font-medium tabular-nums text-success">−{formatPaise(kitSavings)}</dd>
+            </div>}
             {cart.discountPaise > 0 && (
               <div className="flex justify-between">
                 <dt className="text-ink-500">Coupon {cart.coupon?.code}</dt>

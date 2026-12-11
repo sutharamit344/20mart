@@ -33,6 +33,7 @@ export interface EmailContent {
   /** Optional table rows (label, value) — e.g. order summary. A row labelled "Total" is emphasised. */
   rows?: [string, string][];
   cta?: { label: string; href: string };
+  secondaryLink?: { label: string; href: string };
   footnote?: string;
 }
 
@@ -47,7 +48,7 @@ export function renderEmail(c: EmailContent) {
         .map(([k, v]) => {
           const total = /^total$/i.test(k.trim());
           const cell = total ? `padding:12px 0 8px;border-top:1px dashed #E8D9C2;` : 'padding:8px 0;';
-          return `<tr><td style="${cell}color:${total ? C.ink : C.body};font-weight:${total ? 700 : 400}">${esc(k)}</td><td align="right" style="${cell}text-align:right;color:${total ? C.green : C.ink};font-weight:700;font-size:${total ? 16 : 14}px">${esc(v)}</td></tr>`;
+          return `<tr><td style="${cell}color:${total ? C.ink : C.body};font-weight:${total ? 700 : 400}">${esc(k)}</td><td align="right" style="${cell}text-align:right;color:${total ? C.green : C.ink};font-weight:700;font-size:${total ? 16 : 14}px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(v)}</td></tr>`;
         })
         .join('')}</table>
 </td></tr></table>`
@@ -72,6 +73,7 @@ export function renderEmail(c: EmailContent) {
 <h1 style="margin:0 0 12px;font-family:${FONT};font-size:22px;line-height:1.3;font-weight:700;color:${C.ink};text-align:center">${esc(c.heading)}</h1>
 ${c.paragraphs.map((p) => `<p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:${C.body};text-align:center">${esc(p)}</p>`).join('')}
 ${rows}${cta}
+${c.secondaryLink ? `<p style="margin:16px 0 0;text-align:center;font-size:13px"><a href="${esc(absoluteUrl(c.secondaryLink.href))}" style="color:${C.green};text-decoration:underline">${esc(c.secondaryLink.label)}</a></p>` : ''}
 </td></tr>
 <tr><td style="background:${C.cream};padding:16px 24px;text-align:center;font-family:${FONT}">
 <p style="margin:0;font-size:13px;font-weight:700;color:${C.green}">20Mart <span style="color:${C.orange}">·</span> <span style="font-weight:400;color:${C.body}">Your Everyday Value Market</span></p>

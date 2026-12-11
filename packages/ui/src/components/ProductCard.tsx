@@ -110,7 +110,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({
             type="button"
             onClick={() => onClick?.(product)}
             className={cn(
-              'line-clamp-2 w-full text-left cursor-pointer group-hover:text-ink focus:outline-none',
+              'line-clamp-2 w-full break-words text-left cursor-pointer group-hover:text-ink focus:outline-none',
               // Stretched hit area: the whole card opens the product; focus ring is drawn on the card outline.
               "after:absolute after:inset-0 after:z-0 after:rounded-2xl after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-brand-orange/60"
             )}

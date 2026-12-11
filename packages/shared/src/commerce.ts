@@ -38,6 +38,8 @@ export interface AppliedCoupon {
 }
 
 export interface CartView {
+  customKitSavingsPaise?: number;
+  kitGroups?: { id: string; kitId?: string; kitSlug?: string | null; customOffer?: boolean; name: string; sellingPricePaise?: number | null; lines: { lineId: string; quantity: number }[] }[];
   id: string | null;
   lines: CartLine[];
   totalQuantity: number;

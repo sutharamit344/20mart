@@ -6,11 +6,13 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useStore } from '../lib/store';
 import {
   ShoppingBag,
+  PackageOpen,
   Heart,
   Tag,
   MapPin,
   Settings,
   HelpCircle,
+  MessageSquare,
   LogOut,
   ChevronRight,
   Truck,
@@ -36,12 +38,14 @@ export const AccountLayout: React.FC<AccountLayoutProps> = ({
 
   const navItems = [
     { key: 'orders', label: 'My Orders', href: '/account/orders', icon: ShoppingBag },
+    { key: 'kits', label: 'My Kits', href: '/account/kits', icon: PackageOpen },
     { key: 'tracking', label: 'Track Active Order', href: '/account/tracking', icon: Truck },
     { key: 'wishlist', label: 'My Wishlist', href: '/account/wishlist', icon: Heart, badge: String(wishlist.length) },
     { key: 'coupons', label: 'My Coupons', href: '/account/coupons', icon: Tag },
     { key: 'notifications', label: 'Notifications', href: '/account/notifications', icon: Bell },
     { key: 'addresses', label: 'My Addresses', href: '/account/addresses', icon: MapPin },
     { key: 'settings', label: 'Email Preferences', href: '/account/settings', icon: Settings },
+    { key: 'inquiries', label: 'My Inquiries', href: '/account/inquiries', icon: MessageSquare },
     { key: 'help', label: 'Help & Support', href: '/contact', icon: HelpCircle },
   ];
 

@@ -2,7 +2,7 @@ import { createHash, randomInt } from 'node:crypto';
 import { prisma, Prisma, type OrderStatus } from '@20mart/database';
 import { z } from 'zod';
 import { bulkUnitPrice, readBulkPriceTiers } from '@20mart/shared';
-import { evaluateCart, findCartId, type CartLine } from './cart';
+import { evaluateCart, findCartId, type CartLine, applyKitPrices, cartKitOffer } from './cart';
 import { getOwnAddress } from './addresses';
 import { lockAndEvaluateCoupon, recordRedemption, reverseRedemption } from './coupon-engine';
 import { markRewardRedeemed } from './prelaunch-reward-rules';
@@ -297,7 +297,7 @@ async function placeOrderOnce(userId: string, input: z.infer<typeof placeOrderIn
   const issues = cartBlockers(lines);
   if (issues.length) throw new AppError(409, 'CART_NEEDS_ATTENTION', 'Some items in your cart need attention', { issues });
 
-  const subtotal = lines.reduce((a, l) => a + l.unitPricePaise * l.quantity, 0);
+  const subtotal = lines.reduce((a, l) => a + l.lineTotalPaise, 0);
   const quote = await quoteDelivery(subtotal, address.pincode, settings, evaluation.warehouse);
   if (quote.blockers.length) throw new AppError(409, 'CHECKOUT_BLOCKED', quote.blockers[0], { issues: quote.blockers });
   const warehouse = evaluation.warehouse;
@@ -323,7 +323,17 @@ async function placeOrderOnce(userId: string, input: z.infer<typeof placeOrderIn
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'checkout:' + userId}))`;
         const dup = await tx.order.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey: input.idempotencyKey } }, select: { id: true } });
         if (dup) return { duplicateOf: dup.id, orderId: null };
-        const cartNow = await tx.cart.findUnique({ where: { id: cartId! }, select: { status: true, updatedAt: true } });
+        const [cartNow] = await tx.$queryRaw<{ status:string; kitGroups:Prisma.JsonValue; couponCode:string|null }[]>`SELECT "status"::text AS status, "kitGroups", "couponCode" FROM "Cart" WHERE "id"=${cartId!} FOR UPDATE`;
+        const currentRows=await tx.cartItem.findMany({where:{cartId:cartId!},select:{id:true,quantity:true}});
+        const currentQty=new Map(currentRows.map(l=>[l.id,l.quantity]));
+        if (Array.isArray(cartNow?.kitGroups) && cartNow.kitGroups.length) {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${'config:custom_kit_discount'}))`;
+        }
+        const kitOffer=await cartKitOffer(cartNow?.kitGroups,tx);
+        const currentKitPrices=applyKitPrices(lines.map(l=>({...l,lineTotalPaise:l.unitPricePaise*l.quantity})),cartNow?.kitGroups,kitOffer);
+        if (cartNow?.couponCode!==cartCoupon || currentRows.length!==lines.length || lines.some((l,i)=>currentQty.get(l.id)!==l.quantity||currentKitPrices[i]?.lineTotalPaise!==l.lineTotalPaise)) {
+          throw conflict('Your cart pricing or contents changed. Please review it and try again.');
+        }
         if (cartNow?.status !== 'ACTIVE') throw conflict('Your cart has changed. Please review it and try again.');
         // The fulfilment warehouse must still be active (an admin pausing it waits for us, or we see it).
         const [wh] = await tx.$queryRaw<{ status: string }[]>`SELECT "status"::text AS status FROM "Warehouse" WHERE "id" = ${warehouse.id} FOR SHARE`;
@@ -402,7 +412,8 @@ async function placeOrderOnce(userId: string, input: z.infer<typeof placeOrderIn
                 quantity: l.quantity,
                 unitPricePaise: l.unitPricePaise,
                 mrpPaise: l.mrpPaise,
-                totalPricePaise: l.unitPricePaise * l.quantity,
+                totalPricePaise: l.lineTotalPaise,
+                kitAdjustmentPaise: l.lineTotalPaise - l.unitPricePaise * l.quantity,
               })),
             },
             payments: isOnline
@@ -772,7 +783,7 @@ export async function getCustomerOrder(userId: string, orderNumber: string) {
       cancelledAt: true,
       deliveredAt: true,
       items: {
-        select: { id: true, productId: true, productName: true, productSku: true, variantName: true, productImage: true, brandName: true, quantity: true, unitPricePaise: true, mrpPaise: true, totalPricePaise: true, product: { select: { slug: true } } },
+        select: { id: true, productId: true, productName: true, productSku: true, variantName: true, productImage: true, brandName: true, quantity: true, unitPricePaise: true, mrpPaise: true, totalPricePaise: true, kitAdjustmentPaise: true, product: { select: { slug: true } } },
       },
       history: { orderBy: { createdAt: 'asc' }, select: { toStatus: true, createdAt: true, reason: true, actor: true } },
       refunds: { select: { status: true, amountPaise: true, createdAt: true, processedAt: true } },

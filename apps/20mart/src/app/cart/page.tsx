@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Breadcrumb, resolveImageSrc } from '@20mart/ui';
 import { formatPaise, isOrderingPaused, type CartLine } from '@20mart/shared';
-import { AlertTriangle, ArrowLeft, ArrowRight, ClipboardList, MapPin, Minus, Plus, ShieldCheck, Trash2, Truck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, ChevronDown, ClipboardList, MapPin, Minus, Plus, ShieldCheck, Trash2, Truck } from 'lucide-react';
 import { storeApi, useStore } from '../../lib/store';
 import { useLocation } from '../../lib/location';
 import { ServiceabilityNote } from '../../components/LocationPicker';
@@ -57,11 +57,24 @@ function CartLocation() {
 }
 
 export default function CartPage() {
-  const { cart, cartReady, cartBusy, setLineQuantity, removeLine, clearCart, authStatus } = useStore();
+  const { cart, cartReady, cartBusy, setLineQuantity, removeLine, clearCart, authStatus, refreshCart, showToast } = useStore();
   const { pincode, serviceability, status, prelaunch: livePrelaunch, openPicker } = useLocation();
   const [info, setInfo] = useState<StoreInfo | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [updatingLineId, setUpdatingLineId] = useState<string | null>(null);
+  const [removingKit, setRemovingKit] = useState<string | null>(null);
+  const [expandedKits, setExpandedKits] = useState<Record<string, boolean>>({});
+  const kitGroups = cart.kitGroups ?? [];
+  const kitSavings = cart.customKitSavingsPaise ?? 0;
+  const kitQuantities = new Map<string,number>();
+  for (const g of kitGroups) for (const l of g.lines) kitQuantities.set(l.lineId,(kitQuantities.get(l.lineId)??0)+l.quantity);
+  async function removeKit(id:string) {
+    setRemovingKit(id);
+    try { await storeApi('/api/cart/kits/'+id,{method:'DELETE'}); await refreshCart(); showToast('Kit removed'); }
+    catch (err) { showToast(err instanceof Error?err.message:'Could not remove kit'); await refreshCart(); }
+    finally { setRemovingKit(null); }
+  }
+
 
   useEffect(() => {
     storeApi<StoreInfo>('/api/store-info').then(setInfo).catch(() => undefined);
@@ -194,16 +207,64 @@ export default function CartPage() {
             </div>
           )}
           <ul className={`${panel} divide-y divide-line-subtle`} aria-busy={cartBusy}>
-            {cart.lines.map((l) => (
+            {kitGroups.map((g) => {
+              const parts=g.lines.flatMap(l=>{const row=cart.lines.find(r=>r.id===l.lineId);return row?[{row,quantity:l.quantity}]:[];});
+              const separate=parts.reduce((n,l)=>n+(l.row.state==='ok'?l.row.unitPricePaise*l.quantity:0),0);
+              const priced=g.sellingPricePaise!=null && parts.every(l=>l.row.state==='ok');
+              const expanded = !!expandedKits[g.id];
+              const photos = parts.filter(({ row }) => row.imageUrl).slice(0, 4);
+              const kitHref = g.kitSlug ? "/kits/" + encodeURIComponent(g.kitSlug) : null;
+              return <li key={g.id} data-kit-cart-row className="p-3 sm:p-4">
+                <div className="flex items-center gap-3">
+                  <div aria-hidden="true" className={`grid h-16 w-16 relative shrink-0 overflow-hidden rounded-xl bg-surface-sunken p-1 sm:h-20 sm:w-20 ${photos.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                    {photos.map(({ row }) => <div key={row.id} className="relative min-h-0 min-w-0">
+                      <Image src={resolveImageSrc(row.imageUrl!)} alt="" fill sizes="80px" className="object-contain p-0.5 mix-blend-multiply" />
+                    </div>)}
+                    {kitHref && <Link href={kitHref} tabIndex={-1} className="absolute inset-0 z-10" aria-hidden="true" />}
+                    {!photos.length && <ClipboardList className="m-auto h-6 w-6 text-ink-400" />}
+                  </div>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      {kitHref ? <Link href={kitHref} className="line-clamp-2 min-w-0 break-words rounded text-sm font-medium text-ink-800 hover:underline focus-visible:ring-2 focus-visible:ring-brand-orange/50">{g.name}</Link> : <p className="line-clamp-2 min-w-0 text-sm font-medium text-ink-800">{g.name}</p>}
+                      <button type="button" aria-label={`Remove kit: ${g.name}`} disabled={cartBusy || !!removingKit} onClick={() => void removeKit(g.id)} className="-mr-1 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-400 hover:bg-danger-soft hover:text-danger disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/50">
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span data-kit-price className="text-sm font-bold tabular-nums text-ink">
+                        {formatPaise(priced ? g.sellingPricePaise! : separate)}
+                        {g.customOffer && priced && separate > g.sellingPricePaise! && <span className="ml-2 whitespace-nowrap text-xs text-success">Save {formatPaise(separate - g.sellingPricePaise!)}</span>}
+                      </span>
+                      <button type="button" aria-expanded={expanded} aria-controls={'kit-cart-items-' + g.id} data-kit-toggle
+                        onClick={() => setExpandedKits((current) => ({ ...current, [g.id]: !current[g.id] }))}
+                        className="-mr-1 inline-flex shrink-0 items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-ink-600 hover:text-ink focus-visible:ring-2 focus-visible:ring-brand-orange/50">
+                        {expanded ? 'Hide items' : 'View items'}
+                        <ChevronDown className={expanded ? 'h-4 w-4 rotate-180' : 'h-4 w-4'} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div id={'kit-cart-items-' + g.id} hidden={!expanded} className="ml-[76px] mt-1 sm:ml-[92px]">
+                  {priced && <p className="mt-1 text-xs text-ink-600">Items separately: {separate > g.sellingPricePaise! ? <><del>{formatPaise(separate)}</del> / Save {formatPaise(separate-g.sellingPricePaise!)}</> : formatPaise(separate)}</p>}
+                  <ul className="my-2 space-y-2">
+                    {parts.map(({ row, quantity }) => <li key={row.id} className="flex items-center gap-2 text-xs">
+                      {row.imageUrl && <Image src={resolveImageSrc(row.imageUrl)} alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-md object-contain" />}
+                      <div className="min-w-0 flex-1 break-words"><Link href={'/product/' + encodeURIComponent(row.slug)} className="rounded font-medium text-ink-800 hover:underline focus-visible:ring-2 focus-visible:ring-brand-orange/50">{row.name}{row.variantName ? ' ('+row.variantName+')' : ''}</Link><div className="text-ink-500">{quantity} x {formatPaise(row.unitPricePaise)}{row.state !== 'ok' ? ' / '+(row.message??'Unavailable') : ''}</div></div>
+                    </li>)}
+                  </ul>
+                </div>
+              </li>;
+            })}
+            {cart.lines.filter(l=>l.quantity>(kitQuantities.get(l.id)??0)).map((l) => (
               <CartRow
                 key={l.id}
-                line={l}
+                line={{...l,quantity:l.quantity-(kitQuantities.get(l.id)??0),maxQty:Math.max(0,l.maxQty-(kitQuantities.get(l.id)??0)),lineTotalPaise:(l.quantity-(kitQuantities.get(l.id)??0))*l.unitPricePaise}}
                 busy={cartBusy}
                 updating={updatingLineId === l.id}
                 onQty={async (q) => {
                   setUpdatingLineId(l.id);
                   try {
-                    await setLineQuantity(l.id, q);
+                    await setLineQuantity(l.id, q+(kitQuantities.get(l.id)??0));
                   } finally {
                     setUpdatingLineId(null);
                   }
@@ -211,7 +272,9 @@ export default function CartPage() {
                 onRemove={async () => {
                   setUpdatingLineId(l.id);
                   try {
-                    await removeLine(l.id);
+                    const kept=kitQuantities.get(l.id)??0;
+                    if(kept) await setLineQuantity(l.id,kept);
+                    else await removeLine(l.id);
                   } finally {
                     setUpdatingLineId(null);
                   }
@@ -234,8 +297,12 @@ export default function CartPage() {
           <dl className="space-y-2 text-sm">
             <div className="flex justify-between">
               <dt className="text-ink-500">Subtotal</dt>
-              <dd className="font-medium tabular-nums text-ink">{formatPaise(cart.subtotalPaise)}</dd>
+              <dd className="font-medium tabular-nums text-ink">{formatPaise(cart.subtotalPaise + kitSavings)}</dd>
             </div>
+            {kitSavings > 0 && <div className="flex justify-between">
+              <dt className="text-ink-500">Custom kit discount</dt>
+              <dd className="font-medium tabular-nums text-success">−{formatPaise(kitSavings)}</dd>
+            </div>}
             {discount > 0 && (
               <div className="flex justify-between">
                 <dt className="text-ink-500">Coupon {cart.coupon?.code}</dt>
@@ -342,7 +409,7 @@ function CartRow({
             {line.brandName && <p className="text-2xs font-medium text-ink-500">{line.brandName}</p>}
             <Link
               href={`/product/${line.slug}`}
-              className="line-clamp-2 rounded text-sm font-medium text-ink-800 hover:text-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/50"
+              className="line-clamp-2 break-words rounded text-sm font-medium text-ink-800 hover:text-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/50"
             >
               {line.name}
             </Link>

@@ -153,6 +153,7 @@ model User {
   sessions               UserSession[]
   wishlist               WishlistItem[]
   inquiries              ContactInquiry[]
+  kits                   MerchKit[]
   couponGrants           CouponGrant[]
   campaignJoins          CampaignParticipant[]
   campaignCartItems      CampaignCartItem[]
@@ -542,6 +543,7 @@ model Cart {
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
   items      CartItem[]
+  kitGroups  Json       @default("[]")
 
   @@index([userId, status])
   @@index([updatedAt])
@@ -646,6 +648,7 @@ model OrderItem {
   unitPricePaise  Int
   mrpPaise        Int
   totalPricePaise Int
+  kitAdjustmentPaise Int @default(0)
 
   @@index([orderId])
   @@index([productId])
@@ -992,6 +995,7 @@ enum NotificationType {
   ORDER_CANCELLED
   COUPON_ISSUED
   CAMPAIGN_ANNOUNCEMENT
+  INQUIRY_CONFIRMATION
 }
 
 /// In-app notification (customer notification centre).
@@ -1138,6 +1142,12 @@ model ContactInquiry {
   phone        String?
   subject      String
   message      String
+  quoteProductId String?
+  quoteProductName String?
+  quoteProductSku String?
+  quoteVariantId String?
+  quoteQuantity Int?
+  quotePincode String?
   status       InquiryStatus   @default(NEW)
   priority     InquiryPriority @default(NORMAL)
   adminNotes   String?
@@ -1146,6 +1156,7 @@ model ContactInquiry {
 
   @@index([status, createdAt])
   @@index([email])
+  @@index([quoteProductId, createdAt])
 }
 
 // ─────────────────────── P4: Warehouses & fulfilment ───────────────────────
@@ -1771,4 +1782,31 @@ model InventoryDailySnapshot {
   @@id([day, inventoryId])
   @@index([productId, day])
   @@index([warehouseId, day])
+}
+
+enum KitKind {
+  READY_MADE
+  CUSTOM
+}
+enum KitStatus {
+  DRAFT
+  ACTIVE
+  HIDDEN
+}
+model MerchKit {
+  id String @id @default(uuid())
+  slug String @unique
+  name String
+  description String?
+  kind KitKind
+  status KitStatus @default(DRAFT)
+  featured Boolean @default(false)
+  sellingPricePaise Int?
+  userId String?
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([kind,status,featured])
+  @@index([userId,updatedAt])
 }

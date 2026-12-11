@@ -105,7 +105,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ product, r
   }
   const selectedQty = inCart ? inCartQty : quantity;
   const quoteRequired = quoteFrom != null && selectedQty >= quoteFrom;
-  const quoteUrl = '/contact?' + new URLSearchParams({ bulkProduct: variant ? product.name + ' (' + variant.name + ')' : product.name, bulkQty: String(Math.max(selectedQty, quoteFrom ?? 1)) }).toString();
+  const quoteUrl = '/contact?' + new URLSearchParams({ bulkProductId: product.id, ...(variant ? { bulkVariantId: variant.id } : {}), bulkProduct: variant ? product.name + ' (' + variant.name + ')' : product.name, bulkQty: String(Math.max(selectedQty, quoteFrom ?? 1)) }).toString();
   const activeRow = !quoteRequired ? rows.find((row) => selectedQty >= row.fromQty && selectedQty <= row.toQty) : undefined;
   const unitPrice = inCart && cartLine ? cartLine.unitPricePaise : activeRow?.unitPricePaise ?? price;
   const qtyTotal = unitPrice * selectedQty;
@@ -216,7 +216,11 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ product, r
 
           {/* Availability + delivery */}
           <div className="flex flex-col gap-1.5 rounded-xl bg-surface-page px-3 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-            {outOfStock ? (
+            {product.prelaunch ? (
+              <span className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-ink-600">
+                Pre-launch
+              </span>
+            ) : outOfStock ? (
               <span className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-danger">
                 <span className="h-2 w-2 rounded-full bg-danger" aria-hidden />
                 Out of stock

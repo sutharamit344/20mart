@@ -3,8 +3,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { SavedAddress } from '@20mart/shared';
 import { Loader2, MapPin, Pencil, Plus, Star, Trash2 } from 'lucide-react';
+import { ConfirmDialog } from '@20mart/ui';
 import { AccountLayout } from '../../../components/AccountLayout';
 import { AddressForm } from '../../../components/AddressForm';
+import { AccountFormDialog } from '../../../components/AccountFormDialog';
 import { storeApi, useStore } from '../../../lib/store';
 
 export default function AddressBookPage() {
@@ -12,6 +14,9 @@ export default function AddressBookPage() {
   const [items, setItems] = useState<SavedAddress[] | null>(null);
   const [editing, setEditing] = useState<SavedAddress | 'new' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [savingAddress, setSavingAddress] = useState(false);
+  const [removing, setRemoving] = useState<SavedAddress | null>(null);
+  const dismissAddress = () => { if (!savingAddress) setEditing(null); };
 
   const load = useCallback(async () => {
     try {
@@ -40,20 +45,35 @@ export default function AddressBookPage() {
 
   return (
     <AccountLayout title="My Addresses" subtitle="Saved delivery addresses. Past orders keep their own copy." activeKey="addresses">
-      {editing ? (
-        <div className="rounded-2xl border border-line-subtle bg-surface p-3.5 ">
-          <h2 className="mb-2.5 text-sm font-bold text-ink">{editing === 'new' ? 'Add address' : 'Edit address'}</h2>
+      <ConfirmDialog
+        isOpen={!!removing}
+        title="Delete this address?"
+        message={removing ? `${removing.name}, ${removing.addressLine1}, ${removing.city} ${removing.pincode}. Past orders keep their own copy.` : ''}
+        confirmText="Delete address"
+        cancelText="Keep address"
+        variant="danger"
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => {
+          const target = removing;
+          setRemoving(null);
+          if (target) void act(target.id, () => storeApi(`/api/account/addresses/${target.id}`, { method: 'DELETE' }), 'Address removed');
+        }}
+      />
+      {editing && (
+        <AccountFormDialog title={editing === 'new' ? 'Add address' : 'Edit address'} onDismiss={dismissAddress} saving={savingAddress}>
           <AddressForm
             address={editing === 'new' ? null : editing}
-            onCancel={() => setEditing(null)}
+            onCancel={dismissAddress}
+            onSavingChange={setSavingAddress}
             onSaved={() => {
               setEditing(null);
               showToast('Address saved');
               void load();
             }}
           />
-        </div>
-      ) : items === null ? (
+        </AccountFormDialog>
+      )}
+      {items === null ? (
         <div className="flex items-center justify-center py-12 text-xs text-ink-400">
           <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…
         </div>
@@ -67,35 +87,35 @@ export default function AddressBookPage() {
           )}
           <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {items.map((a) => (
-              <li key={a.id} className={`rounded-2xl border bg-surface p-3 text-xs  ${a.isDefault ? 'border-brand-orange/50' : 'border-line-subtle'} ${busy === a.id ? 'opacity-60' : ''}`}>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-ink">{a.name}</span>
+              <li key={a.id} className={`flex flex-col rounded-2xl border bg-surface p-3 text-xs ${a.isDefault ? 'border-brand-orange/50' : 'border-line-subtle'} ${busy === a.id ? 'opacity-60' : ''}`}>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="min-w-0 break-words font-bold text-ink">{a.name}</span>
                   <span className="rounded bg-surface-muted px-1.5 py-0.5 text-2xs font-bold uppercase text-ink-500">{a.type}</span>
                   {a.isDefault && <span className="text-2xs font-bold uppercase text-brand-green">Default</span>}
                 </div>
-                <p className="mt-1 leading-relaxed text-ink-600">
+                <p className="mt-1 break-words leading-relaxed text-ink-600">
                   {a.addressLine1}
                   {a.addressLine2 ? `, ${a.addressLine2}` : ''}
                   {a.landmark ? `, near ${a.landmark}` : ''}, {a.city}, {a.state} – {a.pincode}
                 </p>
-                <p className="text-ink-500">+91 {a.phone}</p>
-                <div className="mt-2 flex items-center gap-3 border-t border-line-subtle pt-2 font-semibold">
-                  <button type="button" onClick={() => setEditing(a)} className="inline-flex items-center gap-1 text-ink-600 hover:text-ink">
+                <p className="mb-2 text-ink-500">+91 {a.phone}</p>
+                <div className="mt-auto flex flex-wrap items-center gap-x-3 border-t border-line-subtle pt-1 font-semibold">
+                  <button type="button" aria-haspopup="dialog" onClick={() => setEditing(a)} className="inline-flex min-h-9 items-center gap-1 text-ink-600 hover:text-ink">
                     <Pencil className="h-3 w-3" /> Edit
                   </button>
                   {!a.isDefault && (
-                    <button type="button" disabled={!!busy} onClick={() => act(a.id, () => storeApi(`/api/account/addresses/${a.id}/default`, { body: {} }), 'Default address updated')} className="inline-flex items-center gap-1 text-ink-600 hover:text-ink">
+                    <button type="button" disabled={!!busy} onClick={() => act(a.id, () => storeApi(`/api/account/addresses/${a.id}/default`, { body: {} }), 'Default address updated')} className="inline-flex min-h-9 items-center gap-1 text-ink-600 hover:text-ink disabled:opacity-50">
                       <Star className="h-3 w-3" /> Make default
                     </button>
                   )}
-                  <button type="button" disabled={!!busy} onClick={() => act(a.id, () => storeApi(`/api/account/addresses/${a.id}`, { method: 'DELETE' }), 'Address removed')} className="ml-auto inline-flex items-center gap-1 text-danger">
+                  <button type="button" aria-haspopup="dialog" disabled={!!busy} onClick={() => setRemoving(a)} className="ml-auto inline-flex min-h-9 items-center gap-1 text-danger disabled:opacity-50">
                     <Trash2 className="h-3 w-3" /> Delete
                   </button>
                 </div>
               </li>
             ))}
           </ul>
-          <button type="button" onClick={() => setEditing('new')} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand-orange px-4 text-xs font-bold text-white">
+          <button type="button" aria-haspopup="dialog" onClick={() => setEditing('new')} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand-orange px-4 text-xs font-bold text-white">
             <Plus className="h-3.5 w-3.5" /> Add new address
           </button>
         </div>

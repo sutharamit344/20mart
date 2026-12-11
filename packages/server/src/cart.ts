@@ -1,4 +1,8 @@
 import { prisma, Prisma } from '@20mart/database';
+import { randomUUID } from 'node:crypto';
+import { resolveKitForCart } from './kits';
+import { getCustomKitDiscount } from './admin-settings';
+import { customKitOffer, type CustomKitDiscountRule } from '@20mart/shared';
 import { BULK_MAX_QTY, bulkCartLimit, bulkUnitPrice, readBulkPriceTiers, formatPaise, type AppliedCoupon, type CartLine, type CartLineState, type CartView } from '@20mart/shared';
 import { z } from 'zod';
 import { randomToken, sha256 } from './crypto';
@@ -151,23 +155,24 @@ export interface CartEvaluation {
  */
 export async function evaluateCart(cartId: string, loc: CartLocation = {}, db: Db = prisma): Promise<CartEvaluation> {
   const settings = await getStoreSettings();
-  const rows = await db.cartItem.findMany({ where: { cartId }, orderBy: { createdAt: 'asc' }, select: lineSelect });
+  const [rows,cart] = await Promise.all([db.cartItem.findMany({ where:{cartId},orderBy:{createdAt:'asc'},select:lineSelect }), db.cart.findUnique({where:{id:cartId}, select:{kitGroups:true}})]);
+  const offer = await cartKitOffer(cart?.kitGroups, db);
   const pincode = validPin(loc);
   const wanted = rows.map((r) => ({ productId: r.product.id, variantId: r.variant?.id ?? null, quantity: r.quantity }));
   if (settings.prelaunchMode) {
     const lines = rows.map((r) => evaluateLine(r, settings.maxQtyPerLine, null, false, true));
-    return { lines, pincode, covered: false, warehouse: null };
+    return { lines:applyKitPrices(lines,cart?.kitGroups,offer), pincode, covered: false, warehouse: null };
   }
   if (pincode && rows.length) {
     const sel = await selectWarehouseFor(pincode, wanted, db);
     if (sel.candidates.length) {
       const lines = rows.map((r) => evaluateLine(r, settings.maxQtyPerLine, sel.stock.get(lineKey(r.product.id, r.variant?.id ?? null)) ?? null, true));
-      return { lines, pincode, covered: true, warehouse: sel.warehouse };
+      return { lines:applyKitPrices(lines,cart?.kitGroups,offer), pincode, covered: true, warehouse: sel.warehouse };
     }
   }
   const stock = await stockRows(wanted.map((w) => w.productId), 'active', db);
   const lines = rows.map((r) => evaluateLine(r, settings.maxQtyPerLine, bestLineStock(stock, r.product.id, r.variant?.id ?? null)));
-  return { lines, pincode, covered: false, warehouse: null };
+  return { lines:applyKitPrices(lines,cart?.kitGroups,offer), pincode, covered: false, warehouse: null };
 }
 
 export async function loadCartLines(cartId: string, db: Db = prisma, loc: CartLocation = {}) {
@@ -447,11 +452,41 @@ export async function summariseCart(cartId: string, loc: CartLocation = {}) {
 }
 
 /** Cart view for already-evaluated lines (coupon re-validated). */
-export async function summariseLines(cartId: string, lines: CartLine[]) {
+export async function summariseLines(cartId: string, lines: CartLine[]): Promise<CartView> {
   const settings = await getStoreSettings();
-  const cart = await prisma.cart.findUnique({ where: { id: cartId }, select: { userId: true, couponCode: true } });
+  const cart = await prisma.cart.findUnique({ where: { id: cartId }, select: { userId: true, couponCode: true, kitGroups: true } });
   const coupon = await evaluateCartCoupon(cart?.couponCode ?? null, cart?.userId ?? null, lines);
-  return summarise(cartId, lines, settings.maxQtyPerLine, coupon);
+  const offer = await cartKitOffer(cart?.kitGroups);
+  const byLineId = new Map(lines.map((line) => [line.id, line]));
+  const groups = cartGroups(cart?.kitGroups, lines).map((group) => ({
+    ...group, sellingPricePaise: effectiveKitPrice(group, byLineId, offer),
+  }));
+  const kits = groups.length ? await prisma.merchKit.findMany({
+    where: { status: 'ACTIVE', kind: 'READY_MADE', OR: [
+      { id: { in: groups.flatMap((g) => g.kitId ? [g.kitId] : []) } },
+      { name: { in: groups.filter((g) => !g.kitId).map((g) => g.name) } },
+    ] },
+    select: { id: true, name: true, slug: true, items: true },
+  }) : [];
+  const byId = new Map(lines.map((line) => [line.id, line]));
+  const savedItems = z.array(z.object({ productId:z.string(), variantId:z.string().nullish(), quantity:z.number() }));
+  const customKitSavingsPaise = groups.reduce((sum, group) => {
+    if (!group.customOffer || group.sellingPricePaise == null) return sum;
+    const original = group.lines.reduce((n,line) => n + (byLineId.get(line.lineId)?.unitPricePaise ?? 0) * line.quantity,0);
+    return sum + Math.max(0,original-group.sellingPricePaise);
+  },0);
+  return { ...summarise(cartId, lines, settings.maxQtyPerLine, coupon), customKitSavingsPaise, kitGroups: groups.map((group) => {
+    const matches = kits.filter((kit) => {
+      if (group.kitId) return kit.id === group.kitId;
+      if (kit.name !== group.name) return false;
+      const items = savedItems.safeParse(kit.items);
+      return items.success && group.lines.every(({ lineId, quantity }) => {
+        const line = byId.get(lineId);
+        return !!line && items.data.some((item) => item.productId === line.productId && (item.variantId ?? null) === line.variantId && item.quantity >= quantity);
+      });
+    });
+    return { ...group, kitSlug: matches.length === 1 ? matches[0]!.slug : null };
+  }) };
 }
 
 /** Resolve a line id strictly within the owner's cart (prevents IDOR). */
@@ -536,6 +571,7 @@ export async function clearCart(owner: CartOwner | null, loc: CartLocation = {},
       if (count === lines.length) trackRemoved(analytics, cartId, lines, 'cleared', validPin(loc));
     }
     await prisma.cartItem.deleteMany({ where: { cartId } }); // anything added concurrently is cleared too, as before
+    await prisma.cart.update({where:{id:cartId},data:{kitGroups:[]}});
   }
   return getCart(owner, loc);
 }
@@ -554,6 +590,11 @@ export async function mergeGuestCart(guestToken: string | null | undefined, user
   let merged = 0;
   let dropped = 0;
   await prisma.$transaction(async (tx) => {
+    const guestGroups=cartGroups(await lockCart(tx,guestCartId),guestLines);
+    const rawAccountGroups=await lockCart(tx,cartId);
+    const initial=await tx.cartItem.findMany({where:{cartId},select:{id:true,quantity:true}});
+    const existingGroups=cartGroups(rawAccountGroups,initial);
+    const moved=new Map<string,{lineId:string;remaining:number}>();
     for (const g of guestLines) {
       if (g.state === 'unavailable' || g.state === 'out_of_stock') {
         dropped++;
@@ -566,13 +607,150 @@ export async function mergeGuestCart(guestToken: string | null | undefined, user
         dropped++;
         continue;
       }
+      const added=qty-(existing?.quantity??0);
+      if(added<1){dropped++;continue;}
       if (existing) await tx.cartItem.update({ where: { id: existing.id }, data: { quantity: qty } });
-      else await tx.cartItem.create({ data: { cartId, productId: g.productId, variantId: g.variantId, quantity: qty, addedPricePaise: g.unitPricePaise } });
+      let targetId=existing?.id;
+      if(!targetId) targetId=(await tx.cartItem.create({data:{cartId,productId:g.productId,variantId:g.variantId,quantity:qty,addedPricePaise:g.unitPricePaise},select:{id:true}})).id;
+      moved.set(g.id,{lineId:targetId,remaining:added});
       merged++;
     }
+    const transferred=guestGroups.flatMap(g=>{
+      const lines=g.lines.flatMap(l=>{const to=moved.get(l.lineId);if(!to||to.remaining<1)return [];const quantity=Math.min(l.quantity,to.remaining);to.remaining-=quantity;return [{lineId:to.lineId,quantity}];});
+      const intact=lines.length===g.lines.length&&lines.every((l,i)=>l.quantity===g.lines[i]!.quantity);
+      return lines.length?[{...g,lines,customOffer:!!g.customOffer&&intact,sellingPricePaise:intact?g.sellingPricePaise??null:null}]:[];
+    });
+    await tx.cart.update({where:{id:cartId},data:{kitGroups:[...existingGroups,...transferred].slice(0,20)}});
     await tx.cart.delete({ where: { id: guestCartId } });
   });
   return { merged, dropped };
 }
 
 export { findCartId };
+
+const groupInput = z.object({ id:z.string().uuid(), kitId:z.string().uuid().optional(), customOffer:z.boolean().optional(), name:z.string().max(80), sellingPricePaise:z.number().int().min(1).max(100000000).nullish(), lines:z.array(z.object({ lineId:z.string().uuid(), quantity:z.number().int().positive() })).max(20) });
+type CartGroup = z.infer<typeof groupInput>;
+function cartGroups(raw:unknown, rows: {id:string;quantity:number}[]):CartGroup[] {
+  const parsed=z.array(groupInput).safeParse(raw);
+  if(!parsed.success) return [];
+  const remaining=new Map(rows.map(l=>[l.id,l.quantity]));
+  return parsed.data.flatMap(g=>{
+    const lines=g.lines.flatMap(l=>{
+      const n=Math.min(l.quantity,remaining.get(l.lineId)??0);
+      if(n<1)return [];
+      remaining.set(l.lineId,(remaining.get(l.lineId)??0)-n);
+      return [{lineId:l.lineId,quantity:n}];
+    });
+    const intact=lines.length===g.lines.length && lines.every((x,i)=>x.quantity===g.lines[i]!.quantity);
+    return lines.length?[{...g,lines,customOffer:!!g.customOffer&&intact,sellingPricePaise:intact?g.sellingPricePaise??null:null}]:[];
+  });
+}
+async function lockCart(db:Prisma.TransactionClient,cartId:string){
+  const r=await db.$queryRaw<{kitGroups:Prisma.JsonValue}[]>`SELECT "kitGroups" FROM "Cart" WHERE "id"=${cartId} AND "status"='ACTIVE' FOR UPDATE`;
+  if(!r[0])throw notFound('Cart');
+  return r[0].kitGroups;
+}
+
+/** Add a whole kit or leave the cart unchanged. Regular checkout still prices the usual SKU lines. */
+export async function addKitToCart(owner:CartOwner|null, raw:unknown, loc:CartLocation={}){
+  const kit=await resolveKitForCart(owner?.userId??null,raw), settings=await getStoreSettings();
+  const purchasable=await Promise.all(kit.items.map(l=>loadPurchasable(l.productId,l.variantId,loc,settings.prelaunchMode)));
+  for(let i=0;i<kit.items.length;i++){
+    const l=kit.items[i]!,p=purchasable[i]!;
+    assertQuantityTracked(null,{cartId:null,...l,previousQty:0,desiredQty:l.quantity,source:'kit',pincode:validPin(loc)},p,settings.maxQtyPerLine);
+  }
+  const {cartId,newGuestToken}=await ensureCart(owner);
+  await prisma.$transaction(async tx=>{
+    const rawGroups=await lockCart(tx,cartId);
+    const rows=await tx.cartItem.findMany({where:{cartId},select:{id:true,productId:true,variantId:true,quantity:true}});
+    const groups=cartGroups(rawGroups,rows);
+    if(kit.kind==='READY_MADE' && groups.some(group=>{
+      if(group.kitId) return group.kitId===kit.kitId;
+      return group.name===kit.name && group.lines.every(({lineId,quantity})=>{
+        const row=rows.find(item=>item.id===lineId);
+        return !!row && kit.items.some(item=>item.productId===row.productId && item.variantId===row.variantId && item.quantity>=quantity);
+      });
+    })) return;
+    if(groups.length>=20)throw conflict('Remove a kit before adding another.');
+    const group:CartGroup={id:randomUUID(),kitId:kit.kitId,customOffer:kit.kind==='CUSTOM',name:kit.name,sellingPricePaise:kit.sellingPricePaise,lines:[]};
+    for(let i=0;i<kit.items.length;i++){
+      const l=kit.items[i]!,p=purchasable[i]!;
+      const existing=rows.find(x=>x.productId===l.productId&&x.variantId===l.variantId);
+      const quantity=(existing?.quantity??0)+l.quantity;
+      assertQuantityTracked(null,{cartId,productId:l.productId,variantId:l.variantId,previousQty:existing?.quantity??0,desiredQty:quantity,source:'kit',pincode:validPin(loc)},p,settings.maxQtyPerLine);
+      const addedPricePaise=bulkUnitPrice(p.price,p.tiers,quantity);
+      let lineId:string;
+      if(existing){
+        const updated=await tx.cartItem.updateMany({where:{id:existing.id,quantity:existing.quantity},data:{quantity,addedPricePaise}});
+        if(!updated.count)throw conflict('Your cart changed. Please retry.');
+        lineId=existing.id;
+      }else{
+        lineId=(await tx.cartItem.create({data:{cartId,productId:l.productId,variantId:l.variantId,quantity,addedPricePaise},select:{id:true}})).id;
+      }
+      group.lines.push({lineId,quantity:l.quantity});
+    }
+    await tx.cart.update({where:{id:cartId},data:{kitGroups:[...groups,group]}});
+  });
+  return {cart:await summariseCart(cartId,loc),newGuestToken};
+}
+export async function removeKitFromCart(owner:CartOwner|null, groupId:string,loc:CartLocation={}){
+  const id=z.string().uuid().parse(groupId),cartId=owner?await findCartId(owner):null;
+  if(!cartId)throw notFound('Kit');
+  await prisma.$transaction(async tx=>{
+    const raw=await lockCart(tx,cartId);
+    const rows=await tx.cartItem.findMany({where:{cartId},select:{id:true,quantity:true}});
+    const groups=cartGroups(raw,rows),group=groups.find(g=>g.id===id);
+    if(!group)throw notFound('Kit');
+    for(const line of group.lines){
+      const old=rows.find(r=>r.id===line.lineId)!.quantity;
+      const where={id:line.lineId,cartId,quantity:old};
+      const result=old===line.quantity?await tx.cartItem.deleteMany({where}):await tx.cartItem.updateMany({where,data:{quantity:old-line.quantity}});
+      if(!result.count)throw conflict('Your cart changed. Please retry.');
+    }
+    await tx.cart.update({where:{id:cartId},data:{kitGroups:groups.filter(g=>g.id!==id)}});
+  });
+  return summariseCart(cartId,loc);
+}
+
+/** Kit pricing is a server-only allocation over the ordinary SKU lines used for stock and coupons. */
+export async function cartKitOffer(raw:unknown, db:Db=prisma) {
+  return Array.isArray(raw) && raw.some(g=>g && typeof g==='object' && g.customOffer===true)
+    ? getCustomKitDiscount(db) : undefined;
+}
+
+function effectiveKitPrice(group:CartGroup, byId:Map<string,CartLine>, offer?:CustomKitDiscountRule) {
+  if (!group.customOffer) return group.sellingPricePaise ?? null;
+  const items = group.lines.flatMap((part) => {
+    const row = byId.get(part.lineId);
+    return row ? [{ productId:row.productId, quantity:part.quantity, unitPricePaise:row.unitPricePaise, state:row.state }] : [];
+  });
+  const pay = customKitOffer(offer,items,items.length===group.lines.length && items.every(l=>l.state==='ok'));
+  return pay.savingsPaise>0 ? pay.totalPaise : null;
+}
+
+export function applyKitPrices(lines:CartLine[], raw:unknown, offer?:CustomKitDiscountRule):CartLine[] {
+  const byId=new Map(lines.map(l=>[l.id,l]));
+  const changes=new Map<string,number>();
+  for(const group of cartGroups(raw,lines)){
+    const sellingPricePaise=effectiveKitPrice(group,byId,offer);
+    if(sellingPricePaise==null)continue;
+    const parts=group.lines.map(l=>({...l,row:byId.get(l.lineId)!}));
+    if(parts.some(x=>x.row.state!=='ok'))continue;
+    const original=parts.reduce((n,x)=>n+x.row.unitPricePaise*x.quantity,0);
+    if(!original)continue;
+    let assigned=0;
+    const shares=parts.map((x)=>{
+      const weight=x.row.unitPricePaise*x.quantity;
+      const cross=BigInt(weight)*BigInt(sellingPricePaise);
+      const share=Number(cross/BigInt(original));
+      assigned+=share;
+      return {x,weight,share,remainder:Number(cross%BigInt(original))};
+    }).sort((a,b)=>b.remainder-a.remainder||a.x.lineId.localeCompare(b.x.lineId));
+    for(let i=0;i<shares.length;i++){
+      const {x,weight,share}=shares[i]!;
+      const delta=share+(i<sellingPricePaise-assigned?1:0)-weight;
+      changes.set(x.lineId,(changes.get(x.lineId)??0)+delta);
+    }
+  }
+  return changes.size?lines.map(l=>({...l,lineTotalPaise:l.lineTotalPaise+(changes.get(l.id)??0)})):lines;
+}

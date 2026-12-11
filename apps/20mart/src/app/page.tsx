@@ -15,6 +15,8 @@ import { organizationJsonLd, pageMetadata, websiteJsonLd } from '../lib/seo';
 import { JsonLd } from '../components/JsonLd';
 import { TrackView } from '../components/TrackView';
 import { PrelaunchBanner } from '../components/PrelaunchBanner';
+import { listPublicKits } from '@20mart/server/kits';
+import { ReadyKitGrid } from '../components/KitCards';
 
 // Statically rendered and refreshed every minute (plus on-demand revalidation from the admin).
 export const revalidate = 60;
@@ -61,7 +63,7 @@ async function loadHome() {
 }
 
 export default async function HomePage() {
-  const [{ categories, trending, newest, deals, pricePoints, campaigns, heroProducts, error }, ordering] = await Promise.all([loadHome(), getOrderingState()]);
+  const [{ categories, trending, newest, deals, pricePoints, campaigns, heroProducts, error }, ordering, featuredKits] = await Promise.all([loadHome(), getOrderingState(), listPublicKits(true, 4).catch(() => [])]);
 
   return (
     <>
@@ -82,6 +84,14 @@ export default async function HomePage() {
 
       {/* Live campaigns from the admin (never inactive, scheduled or expired) */}
       <CampaignBanners campaigns={campaigns} />
+
+      {featuredKits.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 sm:px-6" aria-labelledby="ready-made-kits">
+          <SectionHeader id="ready-made-kits" title="Ready-made Kits" subtitle="See the items included in each kit" href="/kits" />
+          <ReadyKitGrid kits={featuredKits} />
+          <Link href="/kits/build" className="mt-3 inline-block text-sm font-semibold text-brand-orange-700 hover:underline">Build Your Own Kit</Link>
+        </section>
+      )}
 
       {/* Shop by price — real price-point collections */}
       {pricePoints.length > 0 && (

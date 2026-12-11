@@ -230,7 +230,7 @@ export function PhoneSignIn({
           <p className="text-center text-xs text-ink-500">
             Enter the 6-digit OTP sent to <span className="font-bold text-ink-800 whitespace-nowrap">{masked}</span>
           </p>
-          <div className="flex justify-center gap-1.5 sm:gap-2" role="group" aria-label="One-time password">
+          <div className="mx-auto grid w-full max-w-[20rem] grid-cols-6 gap-1.5 sm:gap-2" role="group" aria-label="One-time password">
             {digits.map((d, i) => (
               <input
                 key={i}
@@ -253,7 +253,7 @@ export function PhoneSignIn({
                   fill(i, e.clipboardData.getData('text'));
                 }}
                 onFocus={(e) => e.target.select()}
-                className="h-12 w-10 min-[360px]:w-11 sm:h-14 sm:w-12 rounded-xl border border-line-strong bg-surface text-center text-lg font-bold text-ink focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-orange/40 disabled:bg-surface-muted"
+                className="h-12 w-full min-w-0 sm:h-14 rounded-xl border border-line-strong bg-surface text-center text-lg font-bold text-ink focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-orange/40 disabled:bg-surface-muted"
               />
             ))}
           </div>

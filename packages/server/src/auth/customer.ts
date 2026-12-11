@@ -45,7 +45,7 @@ export async function getCustomerBySessionToken(token: string | undefined | null
       id: true,
       expiresAt: true,
       lastSeenAt: true,
-      user: { select: { id: true, name: true, email: true, image: true, phoneNumber: true, googleSubjectId: true, status: true } },
+      user: { select: { id: true, name: true, email: true, image: true, phoneNumber: true, phoneVerifiedAt: true, googleSubjectId: true, status: true } },
     },
   });
   if (!session) return null;
@@ -62,8 +62,8 @@ export async function getCustomerBySessionToken(token: string | undefined | null
       })
       .catch(() => undefined);
   }
-  const { status: _status, googleSubjectId, ...user } = session.user;
-  return { ...user, hasGoogle: !!googleSubjectId };
+  const { status: _status, googleSubjectId, phoneVerifiedAt, ...user } = session.user;
+  return { ...user, phoneNumber: phoneVerifiedAt ? user.phoneNumber : null, hasGoogle: !!googleSubjectId };
 }
 
 export async function deleteCustomerSession(token: string | undefined | null) {

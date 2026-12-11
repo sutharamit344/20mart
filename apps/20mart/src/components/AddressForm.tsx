@@ -21,10 +21,12 @@ export function AddressForm({
   address,
   onSaved,
   onCancel,
+  onSavingChange,
 }: {
   address?: SavedAddress | null;
   onSaved: (a: SavedAddress) => void;
   onCancel?: () => void;
+  onSavingChange?: (saving: boolean) => void;
 }) {
   const [form, setForm] = useState({
     name: address?.name ?? '',
@@ -62,7 +64,9 @@ export function AddressForm({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setSaving(true);
+    onSavingChange?.(true);
     setError(null);
     setErrors({});
     try {
@@ -75,6 +79,7 @@ export function AddressForm({
       if (err instanceof StoreApiError) setErrors(err.fieldErrors);
     } finally {
       setSaving(false);
+      onSavingChange?.(false);
     }
   };
 
@@ -192,13 +197,13 @@ export function AddressForm({
           Make default
         </label>
       </div>
-      <div className="flex justify-end gap-2 pt-1">
+      <div className="flex flex-wrap justify-end gap-2 pt-1">
         {onCancel && (
-          <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+          <Button type="button" variant="outline" size="md" onClick={onCancel} disabled={saving}>
             Cancel
           </Button>
         )}
-        <Button type="submit" variant="brand" size="sm" isLoading={saving}>
+        <Button type="submit" variant="brand" size="md" isLoading={saving}>
           {address ? 'Save address' : 'Add address'}
         </Button>
       </div>

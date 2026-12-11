@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Modal } from '@20mart/ui';
+import { readBulkPriceTiers, type BulkPriceTier } from '@20mart/shared';
 import { Plus } from 'lucide-react';
 import { api, errMsg } from '../../../lib/api';
 import { useAdmin } from '../../../lib/admin-store';
@@ -19,10 +20,12 @@ export interface SkuPick {
   variantId: string | null;
   label: string;
   sku: string;
+  baseUnitPricePaise?: number;
+  bulkPriceTiers?: BulkPriceTier[];
 }
 
 /** Search products and resolve to a stock-keeping unit (variant when the product has variants). */
-export function SkuSearch({ onPick, autoFocus }: { onPick: (s: SkuPick) => void; autoFocus?: boolean }) {
+export function SkuSearch({ onPick, autoFocus, activeOnly = false }: { onPick: (s: SkuPick) => void; autoFocus?: boolean; activeOnly?: boolean }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState<SkuPick[]>([]);
   const [loading, setLoading] = useState(false);
@@ -34,14 +37,17 @@ export function SkuSearch({ onPick, autoFocus }: { onPick: (s: SkuPick) => void;
     const t = setTimeout(async () => {
       setLoading(true);
       try {
-        const r = await api<{ items: { id: string; name: string; sku: string }[] }>(`/api/admin/products?q=${encodeURIComponent(q.trim())}&pageSize=6`);
+        const r = await api<{ items: { id: string; name: string; sku: string; sellingPricePaise: number }[] }>(`/api/admin/products?q=${encodeURIComponent(q.trim())}&pageSize=6${activeOnly ? "&status=ACTIVE" : ""}`);
         const expanded = await Promise.all(
           r.items.map(async (p) => {
-            const d = await api<{ variants: { id: string; name: string; sku: string; status: string }[] }>(`/api/admin/products/${p.id}`).catch(() => ({ variants: [] }));
-            const vs = d.variants.filter((v) => v.status === 'ACTIVE');
+            const d = await api<{ bulkPriceTiers?: unknown; variants: { id: string; name: string; sku: string; status: string; sellingPricePaise: number }[] }>(`/api/admin/products/${p.id}`).catch(() => null);
+            if (activeOnly && !d) return [];
+            const vs = (d?.variants ?? []).filter((v) => v.status === 'ACTIVE');
+            if (activeOnly && d?.variants.length && !vs.length) return [];
+            const tiers = readBulkPriceTiers(d?.bulkPriceTiers);
             return vs.length
-              ? vs.map((v) => ({ productId: p.id, variantId: v.id, label: `${p.name} · ${v.name}`, sku: v.sku }))
-              : [{ productId: p.id, variantId: null, label: p.name, sku: p.sku }];
+              ? vs.map((v) => ({ productId: p.id, variantId: v.id, label: `${p.name} · ${v.name}`, sku: v.sku, baseUnitPricePaise: v.sellingPricePaise, bulkPriceTiers: tiers }))
+              : [{ productId: p.id, variantId: null, label: p.name, sku: p.sku, baseUnitPricePaise: p.sellingPricePaise, bulkPriceTiers: tiers }];
           })
         );
         setResults(expanded.flat());
@@ -52,10 +58,10 @@ export function SkuSearch({ onPick, autoFocus }: { onPick: (s: SkuPick) => void;
       }
     }, 300);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, activeOnly]);
   return (
     <div className="space-y-1">
-      <input className={inputCls} placeholder="Search product name or SKU…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus={autoFocus} />
+      <input className={inputCls} aria-label="Search products by name or SKU" placeholder="Search product name or SKU…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus={autoFocus} />
       {loading && <p className="text-2xs text-ink-400">Searching…</p>}
       {results.length > 0 && (
         <ul className="max-h-48 overflow-y-auto rounded-lg border border-line-subtle divide-y divide-line-subtle">

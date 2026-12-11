@@ -100,6 +100,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       title: 'Catalog & Stock',
       items: [
         { label: 'Products', href: '/products', icon: Package, permission: 'products.view' },
+        { label: 'Kits', href: '/kits', icon: Gift, permission: 'products.view' },
         { label: 'Categories', href: '/categories', icon: FolderTree, permission: 'categories.view' },
         { label: 'Brands', href: '/brands', icon: BadgeCheck, permission: 'brands.view' },
         { label: 'Inventory', href: '/inventory', icon: Boxes, permission: 'inventory.view' },

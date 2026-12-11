@@ -42,7 +42,9 @@ export async function POST(req: NextRequest) {
       const me = await getCustomerBySessionToken(req.cookies.get(customerSessionCookie().name)?.value);
       if (!me) return NextResponse.json({ error: { code: 'UNAUTHORIZED', message: 'Please sign in to continue' } }, { status: 401 });
       await linkPhoneToCustomer(me.id, identity);
-      return NextResponse.json({ ok: true, redirectTo: '/account?linked=phone' }, { headers: { 'cache-control': 'no-store' } });
+      const destination = sanitizeReturnTo(returnTo);
+      const redirectTo = destination === '/contact' || destination.startsWith('/contact?') ? destination : '/account?linked=phone';
+      return NextResponse.json({ ok: true, redirectTo }, { headers: { 'cache-control': 'no-store' } });
     }
     const { userId, created } = await upsertPhoneCustomer(identity);
     if (created) await onCustomerSignup(userId, null); // welcome notification + auto-issued coupons

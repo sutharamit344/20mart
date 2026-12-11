@@ -77,3 +77,9 @@ h1, h2, h3, h4, h5, h6 {
     @apply mt-0.5 text-xs text-ink-500;
   }
 }
+
+/* Account forms use a bottom sheet on narrow viewports and a centered dialog on larger ones. */
+@media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
+  .account-form-dialog[open] { animation: account-form-sheet-enter 180ms ease-out; }
+  @keyframes account-form-sheet-enter { from { transform: translateY(100%); } to { transform: translateY(0); } }
+}

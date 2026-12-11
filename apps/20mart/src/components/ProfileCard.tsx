@@ -5,6 +5,7 @@ import { Button, Input } from '@20mart/ui';
 import { CheckCircle2, Pencil } from 'lucide-react';
 import { storeApi, StoreApiError, useStore } from '../lib/store';
 import { mobileChangeHandler } from '../lib/mobile-input';
+import { AccountFormDialog } from './AccountFormDialog';
 
 interface ProfileResponse {
   name: string | null;
@@ -43,6 +44,7 @@ export function ProfileCard() {
   const [phone, setPhone] = useState('');
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   useEffect(() => {
     if (user) {
@@ -74,10 +76,12 @@ export function ProfileCard() {
     setName(savedName);
     setPhone(savedPhone);
     setErrors({});
+    setSaveError('');
     setEditing(true);
   };
 
   const handleCancel = () => {
+    if (isSaving) return;
     setName(savedName);
     setPhone(savedPhone);
     setErrors({});
@@ -86,7 +90,9 @@ export function ProfileCard() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     setIsSaving(true);
+    setSaveError('');
     setErrors({});
     try {
       const updated = await storeApi<ProfileResponse>('/api/account/profile', {
@@ -104,7 +110,7 @@ export function ProfileCard() {
       setEditing(false);
     } catch (err) {
       if (err instanceof StoreApiError) setErrors(err.fieldErrors);
-      showToast(err instanceof Error ? err.message : 'Could not save profile');
+      setSaveError(err instanceof Error ? err.message : 'Could not save profile');
     } finally {
       setIsSaving(false);
     }
@@ -118,20 +124,19 @@ export function ProfileCard() {
     <div className="section-card">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-xs font-bold uppercase tracking-wider text-ink-500">Your details</h2>
-        {!editing && (
           <button
             type="button"
             onClick={startEdit}
             aria-label="Edit your details"
+            aria-haspopup="dialog"
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-500 transition-colors hover:bg-surface-muted hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/50"
           >
             <Pencil className="h-4 w-4" aria-hidden />
           </button>
-        )}
       </div>
 
-      {editing ? (
-        <form onSubmit={handleSubmit} className="mt-3 max-w-xl space-y-3.5">
+      {editing && <AccountFormDialog title="Edit your details" onDismiss={handleCancel} saving={isSaving}>
+        <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
             <Input
               label="Full Name"
@@ -162,16 +167,17 @@ export function ProfileCard() {
             {errors.phone?.[0] && <p className="mt-1 text-2xs font-medium text-danger">{errors.phone[0]}</p>}
           </div>
 
+          {saveError && <p role="alert" className="text-xs text-danger">{saveError}</p>}
           <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-            <Button type="button" size="md" variant="ghost" onClick={handleCancel} disabled={isSaving}>
+            <Button type="button" size="md" variant="outline" onClick={handleCancel} disabled={isSaving}>
               Cancel
             </Button>
-            <Button type="submit" size="md" variant="primary" isLoading={isSaving} className="px-5 font-bold">
+            <Button type="submit" size="md" variant="brand" isLoading={isSaving}>
               Save
             </Button>
           </div>
         </form>
-      ) : (
+      </AccountFormDialog>}
         <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="min-w-0">
             <dt className="text-2xs font-medium text-ink-500">Name</dt>
@@ -219,7 +225,6 @@ export function ProfileCard() {
             <dd className="mt-0.5 text-sm font-semibold text-ink">{formatMemberSince(createdAt)}</dd>
           </div>
         </dl>
-      )}
     </div>
   );
 }

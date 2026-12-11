@@ -13,7 +13,7 @@ import { prisma, type NotificationType, type OrderStatus } from '@20mart/databas
 import { z } from 'zod';
 import type { AdminContext } from './auth/admin';
 import { audit } from './audit';
-import { EmailProviderError, getEmailProvider, verifyResendWebhook } from './email/provider';
+import { EmailProviderError, emailAvailable, getEmailProvider, verifyResendWebhook } from './email/provider';
 import { money, renderEmail, type EmailContent } from './email/templates';
 import { AppError, notFound } from './errors';
 import { logger, serializeError } from './observability';
@@ -29,6 +29,7 @@ const CATEGORY: Record<NotificationType, Category> = {
   ORDER_CANCELLED: 'order',
   COUPON_ISSUED: 'marketing',
   CAMPAIGN_ANNOUNCEMENT: 'marketing',
+  INQUIRY_CONFIRMATION: 'account',
 };
 
 export interface NotifyInput {
@@ -115,6 +116,61 @@ export async function notifyMany(
     }),
   });
   return { notified: users.length, queued };
+}
+
+/** An inquiry submission is transactional, never marketing. Queue its receipt once. */
+export async function queueInquiryConfirmation(inquiry: {
+  id: string;
+  userId: string | null;
+  ticketNumber: string;
+  email: string;
+  subject: string;
+  message: string;
+  quoteProductName: string | null;
+  quoteQuantity: number | null;
+  quotePincode: string | null;
+}) {
+  if (!inquiry.userId || !emailAvailable()) return null;
+  try {
+    // Inquiry receipts go only to a verified account email, never the address typed in the form.
+    const account = await prisma.user.findFirst({
+      where: { id: inquiry.userId, status: 'ACTIVE', emailVerified: { not: null } },
+      select: { email: true },
+    });
+    if (!account?.email) return null;
+    const toEmail = account.email;
+    const rows: [string, string][] = [['Ticket number', inquiry.ticketNumber], ['Category', inquiry.subject]];
+    if (inquiry.quoteProductName) rows.push(['Product', inquiry.quoteProductName]);
+    if (inquiry.quoteQuantity !== null) rows.push(['Quantity', String(inquiry.quoteQuantity)]);
+    if (inquiry.quotePincode) rows.push(['Delivery PIN', inquiry.quotePincode]);
+    if (inquiry.message) rows.push(['Your message', inquiry.message]);
+    // A stable outbox id deduplicates retries here and also serves as the provider's idempotency key.
+    const id = 'inquiry-confirmation:' + inquiry.id;
+    await prisma.emailMessage.createMany({
+      data: [{
+        id,
+        type: 'INQUIRY_CONFIRMATION',
+        userId: inquiry.userId,
+        toEmail,
+        subject: '20Mart inquiry received: ' + inquiry.ticketNumber,
+        html: renderEmail({
+          heading: 'We received your inquiry',
+          paragraphs: ['Keep this reference number in case you need to contact us about your inquiry.'],
+          rows,
+          cta: { label: 'Contact 20Mart support', href: '/contact' },
+          secondaryLink: { label: 'View My Inquiries', href: '/account/inquiries' },
+          footnote: 'You received this email because this address was used to submit an inquiry to 20Mart. If this was not you, you can ignore this email.',
+        }),
+        status: 'QUEUED',
+      }],
+      skipDuplicates: true,
+    });
+    const outbox = await prisma.emailMessage.findUnique({ where: { id }, select: { status: true } });
+    return outbox?.status === 'QUEUED' || outbox?.status === 'SENT' || outbox?.status === 'DELIVERED' ? id : null;
+  } catch (e) {
+    logFailure('queueInquiryConfirmation', e);
+    return null;
+  }
 }
 
 /** Hand one queued/failed message to the provider. Idempotent per message id. */
@@ -373,7 +429,7 @@ export async function notifyOrderCancelled(orderId: string, refundRequired: bool
 
 export const emailLogQuery = z.object({
   status: z.enum(['QUEUED', 'SENT', 'DELIVERED', 'BOUNCED', 'COMPLAINED', 'FAILED', 'SKIPPED']).optional().catch(undefined),
-  type: z.enum(['WELCOME', 'ORDER_CONFIRMATION', 'PAYMENT_CONFIRMATION', 'ORDER_STATUS', 'ORDER_CANCELLED', 'COUPON_ISSUED', 'CAMPAIGN_ANNOUNCEMENT']).optional().catch(undefined),
+  type: z.enum(['WELCOME', 'ORDER_CONFIRMATION', 'PAYMENT_CONFIRMATION', 'ORDER_STATUS', 'ORDER_CANCELLED', 'COUPON_ISSUED', 'CAMPAIGN_ANNOUNCEMENT', 'INQUIRY_CONFIRMATION']).optional().catch(undefined),
   q: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1).catch(1),
 });

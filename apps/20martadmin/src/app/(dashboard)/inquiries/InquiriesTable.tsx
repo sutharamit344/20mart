@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, Drawer } from '@20mart/ui';
+import { Button, Modal } from '@20mart/ui';
 import { api, errMsg } from '../../../lib/api';
 import { useAdmin } from '../../../lib/admin-store';
 import { inputCls, labelCls, StatusBadge, Table, TableEmpty, TBody, Td, Th, THead, textareaCls } from '../../../components/ui';
@@ -15,6 +15,10 @@ interface Inquiry {
   phone: string | null;
   subject: string;
   message: string;
+  quoteProductName: string | null;
+  quoteProductSku: string | null;
+  quoteQuantity: number | null;
+  quotePincode: string | null;
   status: 'NEW' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
   priority: 'LOW' | 'NORMAL' | 'HIGH';
   adminNotes: string | null;
@@ -30,23 +34,31 @@ export function InquiriesTable({ items, canManage }: { items: Inquiry[]; canMana
   const [open, setOpen] = useState<Inquiry | null>(null);
   return (
     <>
-      <Table minWidth={760}>
+      <Table minWidth={1000}>
         <THead>
           <Th>Ticket</Th>
           <Th>From</Th>
           <Th>Subject</Th>
+          <Th>Product</Th>
+          <Th>Qty</Th>
+          <Th>PIN</Th>
           <Th>Received</Th>
           <Th>Priority</Th>
           <Th>Status</Th>
         </THead>
         <TBody>
-          {items.length === 0 && <TableEmpty colSpan={6} title="No inquiries" description="Messages sent from the storefront contact form appear here." />}
+          {items.length === 0 && <TableEmpty colSpan={9} title="No inquiries" description="Messages sent from the storefront contact form appear here." />}
           {items.map((i) => (
             <tr key={i.id} className="cursor-pointer hover:bg-surface-muted/60" onClick={() => setOpen(i)}>
-              <Td className="font-mono text-2xs font-bold text-ink">{i.ticketNumber}</Td>
+              <Td className="whitespace-nowrap font-mono text-2xs font-bold text-ink">
+                {/* The row is clickable for mouse users; this button makes it reachable by keyboard. */}
+                <button type="button" className="rounded underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/50" onClick={(e) => { e.stopPropagation(); setOpen(i); }} aria-label={'Open inquiry ' + i.ticketNumber}>
+                  {i.ticketNumber}
+                </button>
+              </Td>
               <Td>
-                <p className="font-semibold text-ink-800">{i.name}</p>
-                <p className="text-2xs text-ink-400">
+                <p className="max-w-[14rem] break-words font-semibold text-ink-800">{i.name}</p>
+                <p className="max-w-[14rem] break-all text-2xs text-ink-400">
                   {i.email}
                   {i.userId ? ' · customer' : ''}
                 </p>
@@ -55,6 +67,9 @@ export function InquiriesTable({ items, canManage }: { items: Inquiry[]; canMana
                 <p className="truncate font-semibold text-ink-800">{i.subject}</p>
                 <p className="truncate text-2xs text-ink-400">{i.message}</p>
               </Td>
+              <Td className="max-w-[13rem] break-words">{i.quoteProductName ?? '-'}{i.quoteProductSku && <span className="block text-2xs text-ink-400">{i.quoteProductSku}</span>}</Td>
+              <Td>{i.quoteQuantity ?? '-'}</Td>
+              <Td>{i.quotePincode ?? '-'}</Td>
               <Td className="whitespace-nowrap text-ink-500">{when(i.createdAt)}</Td>
               <Td>
                 <StatusBadge status={i.priority === 'HIGH' ? 'OUT' : i.priority === 'LOW' ? 'INACTIVE' : 'DRAFT'} label={nice(i.priority)} />
@@ -66,9 +81,7 @@ export function InquiriesTable({ items, canManage }: { items: Inquiry[]; canMana
           ))}
         </TBody>
       </Table>
-      <Drawer isOpen={!!open} onClose={() => setOpen(null)} position="right" title={open ? `Inquiry ${open.ticketNumber}` : ''}>
-        {open && <InquiryDetail key={open.id} inquiry={open} canManage={canManage} onDone={() => setOpen(null)} />}
-      </Drawer>
+      {open && <InquiryDetail key={open.id} inquiry={open} canManage={canManage} onDone={() => setOpen(null)} />}
     </>
   );
 }
@@ -80,26 +93,46 @@ function InquiryDetail({ inquiry, canManage, onDone }: { inquiry: Inquiry; canMa
   const [priority, setPriority] = useState(inquiry.priority);
   const [notes, setNotes] = useState(inquiry.adminNotes ?? '');
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const ids = useId();
+  const formId = ids + 'form';
 
-  const save = async () => {
+  const save = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (saving) return;
     setSaving(true);
+    setError('');
     try {
       await api(`/api/admin/inquiries/${inquiry.id}`, { method: 'PATCH', body: { status, priority, adminNotes: notes } });
       showToast('Inquiry updated');
       onDone();
       router.refresh();
-    } catch (e) {
-      showToast(errMsg(e));
+    } catch (err) {
+      // Keep the dialog open with the message so the edits are not lost.
+      setError(errMsg(err));
     } finally {
       setSaving(false);
     }
   };
 
   return (
+    <Modal
+      isOpen
+      onClose={onDone}
+      dismissible={!saving}
+      maxWidth="lg"
+      title={`Inquiry ${inquiry.ticketNumber}`}
+      footer={canManage ? (
+        <div className="flex justify-end gap-2">
+          <Button type="button" size="sm" variant="outline" disabled={saving} onClick={onDone}>Cancel</Button>
+          <Button type="submit" form={formId} size="sm" variant="brand" isLoading={saving}>Save</Button>
+        </div>
+      ) : undefined}
+    >
     <div className="space-y-3 text-xs">
       <div className="rounded-lg bg-surface-page p-3 space-y-0.5">
-        <p className="font-bold text-ink">{inquiry.name}</p>
-        <p>
+        <p className="break-words font-bold text-ink">{inquiry.name}</p>
+        <p className="break-all">
           <a href={`mailto:${inquiry.email}`} className="text-brand-green underline">
             {inquiry.email}
           </a>
@@ -108,15 +141,21 @@ function InquiryDetail({ inquiry, canManage, onDone }: { inquiry: Inquiry; canMa
         <p className="text-2xs text-ink-400">{when(inquiry.createdAt)}</p>
       </div>
       <div>
-        <p className="font-bold text-ink">{inquiry.subject}</p>
-        <p className="mt-1 whitespace-pre-wrap break-words text-ink-700">{inquiry.message}</p>
+        <p className="break-words font-bold text-ink">{inquiry.subject}</p>
+        {inquiry.quoteProductName && <dl className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-surface-page p-2 sm:grid-cols-[2fr_1fr_1fr]">
+          <div className="col-span-2 sm:col-span-1"><dt className="text-ink-500">Product</dt><dd className="font-semibold break-words">{inquiry.quoteProductName}{inquiry.quoteProductSku ? " (" + inquiry.quoteProductSku + ")" : ""}</dd></div>
+          <div><dt className="text-ink-500">Qty</dt><dd className="font-semibold">{inquiry.quoteQuantity}</dd></div>
+          <div><dt className="text-ink-500">PIN</dt><dd className="font-semibold">{inquiry.quotePincode ?? "Not selected"}</dd></div>
+        </dl>}
+        {inquiry.message && <p className="mt-1 whitespace-pre-wrap break-words text-ink-700">{inquiry.message}</p>}
       </div>
       {canManage ? (
-        <div className="space-y-2 border-t border-line-subtle pt-3">
+        <form id={formId} onSubmit={save} className="space-y-2 border-t border-line-subtle pt-3">
+          <fieldset disabled={saving} className="space-y-2">
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className={labelCls}>Status</label>
-              <select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as Inquiry['status'])}>
+              <label htmlFor={ids + 'status'} className={labelCls}>Status</label>
+              <select id={ids + 'status'} className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as Inquiry['status'])}>
                 {['NEW', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'].map((s) => (
                   <option key={s} value={s}>
                     {nice(s)}
@@ -125,8 +164,8 @@ function InquiryDetail({ inquiry, canManage, onDone }: { inquiry: Inquiry; canMa
               </select>
             </div>
             <div>
-              <label className={labelCls}>Priority</label>
-              <select className={inputCls} value={priority} onChange={(e) => setPriority(e.target.value as Inquiry['priority'])}>
+              <label htmlFor={ids + 'priority'} className={labelCls}>Priority</label>
+              <select id={ids + 'priority'} className={inputCls} value={priority} onChange={(e) => setPriority(e.target.value as Inquiry['priority'])}>
                 {['HIGH', 'NORMAL', 'LOW'].map((s) => (
                   <option key={s} value={s}>
                     {nice(s)}
@@ -136,16 +175,16 @@ function InquiryDetail({ inquiry, canManage, onDone }: { inquiry: Inquiry; canMa
             </div>
           </div>
           <div>
-            <label className={labelCls}>Internal notes</label>
-            <textarea className={textareaCls} rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <label htmlFor={ids + 'notes'} className={labelCls}>Internal notes</label>
+            <textarea id={ids + 'notes'} className={textareaCls} rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
-          <Button size="sm" variant="brand" className="w-full" isLoading={saving} onClick={save}>
-            Save
-          </Button>
-        </div>
+          </fieldset>
+          {error && <p role="alert" className="rounded-lg border border-danger-line bg-danger-soft p-2 text-danger">{error}</p>}
+        </form>
       ) : (
-        inquiry.adminNotes && <p className="rounded-lg bg-warning-soft p-2 text-warning">Notes: {inquiry.adminNotes}</p>
+        inquiry.adminNotes && <p className="whitespace-pre-wrap break-words rounded-lg bg-warning-soft p-2 text-warning">Notes: {inquiry.adminNotes}</p>
       )}
     </div>
+    </Modal>
   );
 }
