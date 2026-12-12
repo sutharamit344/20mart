@@ -15,6 +15,7 @@ import { LocationPicker } from '../components/LocationPicker';
 export interface Serviceability {
   pincode: string;
   serviceable: boolean;
+  launchEligible?: boolean;
   code: 'OK' | 'INVALID' | 'DISABLED' | 'NOT_SERVICEABLE' | 'PAUSED' | 'NOT_CONFIGURED' | 'AT_CAPACITY';
   reason?: string;
   area?: string | null;

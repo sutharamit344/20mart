@@ -1,4 +1,4 @@
-import { AppError, checkServiceability, prelaunchRegisterInput, rateLimit, registerPrelaunch, trackingContext } from '@20mart/server';
+import { AppError, isLaunchTargetPin, prelaunchRegisterInput, rateLimit, registerPrelaunch, trackingContext } from '@20mart/server';
 import { clientMeta, customerRoute } from '@20mart/server/next';
 
 const owner = (c: { id: string } | null, g: string | null) => (c ? { userId: c.id } : g ? { guestToken: g } : null);
@@ -16,12 +16,8 @@ export const POST = customerRoute(
     if (!r.ok) throw new AppError(429, 'RATE_LIMITED', 'Too many attempts. Please try again later.');
     const body: unknown = await req.json().catch(() => ({}));
     const { pincode } = prelaunchRegisterInput.parse(body);
-    const serviceability = await checkServiceability(pincode);
-    if (!serviceability.serviceable) {
-      const outside = serviceability.code === 'NOT_SERVICEABLE' || serviceability.code === 'NOT_CONFIGURED';
-      throw new AppError(409, 'PRELAUNCH_PIN_UNAVAILABLE', outside
-        ? "20Mart isn't launching in your area yet."
-        : 'We cannot confirm launch availability for this PIN right now.');
+    if (!(await isLaunchTargetPin(pincode))) {
+      throw new AppError(409, 'PRELAUNCH_PIN_UNAVAILABLE', "20Mart isn't launching in your area yet.");
     }
     // An analytics failure never blocks registration; it only means attribution is not kept.
     const tracking = await trackingContext(req, customer?.id ?? null).catch(() => null);

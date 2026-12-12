@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@20mart/database';
 import { addItem } from '../src/cart';
+import { checkServiceability } from '../src/delivery';
+import { isOutsideLaunchPin } from '../src/area-demand';
 import { registerPrelaunch } from '../src/prelaunch';
-import { getConfigSection, getLaunchTarget, listConfigHistory, updateConfigSection } from '../src/admin-settings';
+import { getConfigSection, getLaunchTarget, isLaunchTargetPin, listConfigHistory, updateConfigSection } from '../src/admin-settings';
 import { getPrelaunchAnalytics } from '../src/prelaunch-analytics';
 import { ingestClientEvents, type TrackingContext } from '../src/tracking';
 import { toAppError } from '../src/errors';
@@ -35,6 +37,17 @@ async function submit(phone: string, productId: string, pincode: string, attribu
 }
 
 describe('settings module: launch target', () => {
+  it('keeps launch PIN eligibility independent of disabled delivery', async () => {
+    await prisma.storeSettings.update({ where: { id: 'default' }, data: { deliveryEnabled: false } });
+    expect(await checkServiceability('382481')).toMatchObject({ serviceable: false, code: 'DISABLED' });
+    expect(await isLaunchTargetPin('382481')).toBe(true);
+    expect(await isLaunchTargetPin('307029')).toBe(false);
+    expect(await isOutsideLaunchPin('382481', true)).toBe(false);
+    expect(await isOutsideLaunchPin('307029', true)).toBe(true);
+    const saved = await submit('+919600001481', a.id, '382481');
+    expect(saved).toBeTruthy();
+  });
+
   it('has safe defaults, saves versioned changes with history and audit, and refuses stale or invalid saves', async () => {
     expect(await getConfigSection('prelaunch_target')).toMatchObject({ version: 0, values: { areaName: 'Gota, Ahmedabad', targetPincodes: ['382481'], goalRegistrations: 100 } });
     const boss = await adminSession('ssuper', ['SUPER_ADMIN']);

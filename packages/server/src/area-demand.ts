@@ -1,17 +1,14 @@
 import { prisma, Prisma } from '@20mart/database';
 import { resolveRange } from './analytics';
-import { checkServiceability } from './delivery';
+import { isLaunchTargetPin } from './admin-settings';
 import { PINCODE_REGEX, prelaunchActive } from './settings';
-
-const outsideCodes = ['NOT_SERVICEABLE', 'NOT_CONFIGURED'];
 
 /** Classify at the time of a successful save, not using the PIN's current status at report time. */
 export async function isOutsideLaunchPin(pincode: string | null, prelaunch?: boolean) {
   if (!pincode || !PINCODE_REGEX.test(pincode)) return false;
   try {
     if (!(prelaunch ?? await prelaunchActive())) return false;
-    const result = await checkServiceability(pincode);
-    return !result.serviceable && outsideCodes.includes(result.code);
+    return !(await isLaunchTargetPin(pincode));
   } catch {
     // Analytics must never break an add or drop its regular cart/wishlist event.
     return false;

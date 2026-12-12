@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { CheckCircle2, ClipboardList, Crosshair, Loader2, MapPin, X, XCircle } from 'lucide-react';
 import { formatPaise } from '@20mart/shared';
 import { useLocation, type Serviceability } from '../lib/location';
@@ -12,11 +13,11 @@ import { storeApi, StoreApiError, useStore } from '../lib/store';
  */
 export function ServiceabilityNote({ s, compact = false }: { s: Serviceability; compact?: boolean }) {
   const { prelaunch } = useLocation();
-  if (s.serviceable && prelaunch) {
+  if (prelaunch && (s.launchEligible ?? s.serviceable)) {
     return (
       <div className={`flex items-start gap-2 rounded-xl bg-success-soft text-success ${compact ? 'p-2 text-2xs' : 'p-3 text-xs'}`}>
         <ClipboardList className="w-4 h-4 shrink-0 mt-px" />
-        <p className="font-bold">20Mart is launching soon in your area. Orders are not open yet.</p>
+        <p className="font-bold">20Mart is launching soon in your area. You can save a shopping list now. No order or payment.</p>
       </div>
     );
   }
@@ -83,12 +84,14 @@ export function InterestForm({ pincode }: { pincode: string }) {
 
 export const LocationPicker: React.FC = () => {
   const { pincode, serviceability, prelaunch, gpsAvailable, setPincode, locateMe, closePicker } = useLocation();
+  const { cart } = useStore();
   const [value, setValue] = useState(pincode ?? '');
   const [busy, setBusy] = useState<'pin' | 'gps' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Serviceability | null>(serviceability);
   const inputRef = useRef<HTMLInputElement>(null);
-  const outsideLaunch = !!prelaunch && !!result && !result.serviceable && (result.code === 'NOT_SERVICEABLE' || result.code === 'NOT_CONFIGURED');
+  const launchEligible = !!prelaunch && !!result && (result.launchEligible ?? result.serviceable);
+  const outsideLaunch = !!prelaunch && !!result && (result.launchEligible === false || (result.launchEligible === undefined && (result.code === 'NOT_SERVICEABLE' || result.code === 'NOT_CONFIGURED')));
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -124,7 +127,7 @@ export const LocationPicker: React.FC = () => {
     } else {
       setValue(check.pincode);
       setResult(check);
-      if (check.serviceable) closePicker();
+      if (check.serviceable && !prelaunch && check.launchEligible === undefined) closePicker();
     }
   };
 
@@ -187,7 +190,10 @@ export const LocationPicker: React.FC = () => {
           </div>
         ) : <ServiceabilityNote s={result} />)}
         {result && !error && !result.serviceable && result.code !== 'INVALID' && result.code !== 'DISABLED' && <InterestForm key={result.pincode} pincode={result.pincode} />}
-        {result?.serviceable && (
+        {launchEligible && !error && cart.lines.length > 0 && (
+          <Link href="/cart" onClick={closePicker} className="block rounded-xl bg-brand-green px-4 py-2.5 text-center text-sm font-bold text-white">Save my shopping list</Link>
+        )}
+        {result && !error && (launchEligible ? cart.lines.length === 0 : !prelaunch && result.serviceable) && (
           <button type="button" onClick={closePicker} className="w-full rounded-xl bg-brand-green px-4 py-2.5 text-sm font-bold text-white">
             Continue shopping
           </button>

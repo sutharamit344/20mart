@@ -112,7 +112,7 @@ export default function CartPage() {
   // Ordering closed store-wide (delivery switched off or no payment method enabled). The server refuses
   // such orders anyway; this only tells the shopper before they reach checkout.
   const orderingPaused = isOrderingPaused(info);
-  const canCheckout = !cart.hasIssues && !belowMin && cart.subtotalPaise > 0 && !orderingPaused;
+  const canCheckout = !cart.hasIssues && !belowMin && cart.subtotalPaise > 0 && (prelaunch || !orderingPaused);
   const guest = authStatus !== 'authenticated';
   const discount = mode === false ? cart.discountPaise : 0;
 

@@ -23,7 +23,7 @@ export const CONFIG_SECTIONS = {
   }).strict().refine((r) => r.amountPaise < r.minSubtotalPaise, {
     path: ['amountPaise'], message: 'Discount must be less than the minimum kit subtotal.',
   }),
-  /** Pre-launch launch target used by the demand dashboard. */
+  /** Target PINs for pre-launch shopping lists and demand reporting. */
   prelaunch_target: z.object({
     areaName: z.string().trim().min(2, 'Enter the launch area').max(80).default('Gota, Ahmedabad'),
     targetPincodes: z
@@ -98,3 +98,8 @@ export async function listConfigHistory(section?: ConfigSection, limit = 50) {
 export const getCustomKitDiscount = async (db: Db = prisma) => (await getConfigSection('custom_kit_discount', db)).values;
 
 export const getLaunchTarget = async (db: Db = prisma) => (await getConfigSection('prelaunch_target', db)).values;
+
+/** Launch eligibility is independent of delivery, warehouse, and capacity. */
+export async function isLaunchTargetPin(pincode: string, db: Db = prisma) {
+  return PINCODE_REGEX.test(pincode) && (await getLaunchTarget(db)).targetPincodes.includes(pincode);
+}

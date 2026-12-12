@@ -10,10 +10,7 @@ import { InterestForm } from './LocationPicker';
 /**
  * Pre-launch banner for the homepage and Shop page, driven by the selected delivery PIN.
  *
- * Eligibility uses the SAME rule as the location picker / product page: a PIN is in the launch area only
- * when the live serviceability check says `serviceable`. Only "no such PIN" results (NOT_SERVICEABLE,
- * NOT_CONFIGURED) count as outside the area; anything else that is not a yes (delivery switched off,
- * zone paused, capacity) is neutral — we never guess either way. Hidden when pre-launch mode is off.
+ * During pre-launch, the location API reports launch eligibility separately from delivery.
  * The banner names the PIN, never an area: one PIN can cover several neighbourhoods.
  */
 
@@ -25,6 +22,8 @@ export function launchPinView(pincode: string | null, s: Serviceability | null, 
   if (status === 'loading') return 'checking';
   if (status === 'error') return 'error';
   if (!pincode || !s || s.code === 'INVALID') return 'none';
+  if (s.launchEligible === true) return 'eligible';
+  if (s.launchEligible === false) return 'outside';
   if (s.serviceable) return 'eligible';
   if (OUTSIDE.includes(s.code)) return 'outside';
   return 'unknown';

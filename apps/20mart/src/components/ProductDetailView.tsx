@@ -27,18 +27,16 @@ function DeliveryInfo({ deliverable }: { deliverable: boolean | null }) {
       Change
     </button>
   );
+  if (prelaunch && (serviceability?.launchEligible ?? serviceability?.serviceable)) {
+    return <span className="text-sm text-ink-600">20Mart is launching soon in {label}. Orders are not open yet. {change}</span>;
+  }
+  if (prelaunch && serviceability?.launchEligible === false) {
+    return <span className="text-sm text-ink-600">20Mart isn't launching in PIN {pincode} yet. {change}</span>;
+  }
   if (!serviceability?.serviceable) {
     return (
       <span className="text-sm text-danger">
         {serviceability?.reason ?? 'We do not deliver here yet'} ({pincode}). {change}
-      </span>
-    );
-  }
-  if (prelaunch) {
-    // Pre-launch: orders are not open, so no delivery estimate for a serviceable PIN.
-    return (
-      <span className="text-sm text-ink-600">
-        20Mart is launching soon in {label}. Orders are not open yet. {change}
       </span>
     );
   }
