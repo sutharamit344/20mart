@@ -6,7 +6,7 @@ import { ShoppingCart } from 'lucide-react';
 import { formatPaise } from '@20mart/shared';
 import { storeApi, useStore } from '../lib/store';
 import { useLocation } from '../lib/location';
-import { KitPhoto, KitPrice, kitLineKey, kitLineTitle, type KitDto } from './KitCards';
+import { KitCover, KitPhoto, KitPrice, kitLineKey, kitLineTitle, type KitDto } from './KitCards';
 
 export function useAddKit() {
   const [pending, setPending] = useState(false);
@@ -79,17 +79,7 @@ export function ReadyKitContents({ kit, orderingPaused = false }: { kit: KitDto;
         <div className="w-fit" data-kit-add="banner">{renderAdd("banner")}</div>
         <a href="#kit-whats-included" className="w-fit text-sm font-semibold text-brand-orange-700 underline underline-offset-4">See what&apos;s inside</a>
       </div>
-      <div aria-hidden="true" className="relative isolate min-h-56 overflow-hidden bg-[#ced9c9] sm:min-h-72">
-        <div className="absolute inset-0 bg-[linear-gradient(150deg,#e6eee1_6%,#b9c9b5_66%,#d9c8ad_67%,#efdfc3_100%)]" />
-        <div className="absolute inset-x-0 top-0 h-2/3 opacity-30 [background-image:linear-gradient(to_right,#839785_1px,transparent_1px),linear-gradient(to_bottom,#839785_1px,transparent_1px)] [background-size:64px_42px]" />
-        <div className="relative flex h-full min-h-56 items-end justify-center gap-0 px-3 pb-5 pt-10 sm:min-h-72 sm:px-5 sm:pb-8">
-          {kit.items.filter((item) => item.imageUrl).slice(0, 4).map((item, index) => (
-            <div key={kitLineKey(item)} className="relative h-32 w-1/4 max-w-40 mix-blend-multiply drop-shadow-sm sm:h-48" style={{ transform: 'translateY(' + [1,-12,-4,6][index] + 'px) rotate(' + [-10,-3,5,11][index] + 'deg)' }}>
-              <KitPhoto item={item} contain />
-            </div>
-          ))}
-        </div>
-      </div>
+      <KitCover kit={kit} hero />
     </header>
     <section className="space-y-4" aria-labelledby="kit-whats-included">
       <div className="flex flex-wrap items-center justify-between gap-2">

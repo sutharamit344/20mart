@@ -58,16 +58,31 @@ export function KitPrice({ kit, large = false }: { kit: KitDto; large?: boolean 
   );
 }
 
+/** Compose covers from the actual catalog photos without cropping the products. */
+export function KitCover({ kit, hero = false }: { kit: KitDto; hero?: boolean }) {
+  const items = kit.items.slice(0, 4);
+  const grid = items.length >= 3 ? 'grid-cols-2 grid-rows-2' : items.length === 2 ? 'grid-cols-2 grid-rows-1' : 'grid-cols-1 grid-rows-1';
+  return (
+    <div
+      aria-hidden="true"
+      className={'relative isolate grid min-w-0 overflow-hidden bg-gradient-to-br from-[#fff0db] via-[#f7e7d2] to-[#e6eee1] ' + grid + (hero ? ' min-h-64 gap-2 p-4 sm:min-h-80 sm:gap-3 sm:p-6 lg:p-8' : ' aspect-square gap-1.5 rounded-xl p-2 sm:gap-2 sm:p-3')}
+    >
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(255,255,255,0.85),transparent_64%)]" />
+      {items.map((item, i) => (
+        <div key={kitLineKey(item)} className={'relative min-h-0 min-w-0 overflow-hidden rounded-xl border border-white/70 bg-white/90 p-1.5 shadow-sm sm:p-2.5 ' + (items.length === 3 && i === 0 ? 'row-span-2' : '')}>
+          <KitPhoto item={item} contain />
+        </div>
+      ))}
+      {!items.length && <div className="relative grid place-items-center text-ink-400"><PackageOpen className="h-8 w-8" aria-hidden /></div>}
+    </div>
+  );
+}
+
 /** One whole card links to one kit; the four photos never become separate links. */
 export function ReadyKitCard({ kit }: { kit: KitDto }) {
   return (
     <Link href={'/kits/' + encodeURIComponent(kit.slug ?? '')} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line-subtle bg-surface p-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60 hover:border-brand-orange/40 sm:p-3">
-      <div className="grid grid-cols-2 gap-1 overflow-hidden rounded-xl" aria-hidden="true">
-        {Array.from({ length: 4 }, (_, i) => {
-          const item = kit.items[i];
-          return <div key={i} className="aspect-square overflow-hidden bg-surface-muted">{item ? <KitPhoto item={item} /> : <span className="flex h-full items-center justify-center text-ink-400"><PackageOpen className="h-5 w-5" aria-hidden /></span>}</div>;
-        })}
-      </div>
+      <KitCover kit={kit} />
       <div className="flex flex-1 flex-col gap-1 px-1 pb-1 pt-2">
         <h3 className="line-clamp-2 break-words text-sm font-semibold leading-tight text-ink" title={kit.name}>{kit.name}</h3>
         <p className="text-xs text-ink-500">{kit.pieceCount} pieces · {kit.items.length} products</p>
