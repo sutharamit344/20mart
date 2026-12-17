@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { PackageSearch } from 'lucide-react';
 import { EmptyState } from '@20mart/ui';
 import { SectionHeader } from '../components/SectionHeader';
-import { getCategories, getHomepageCampaigns, getOrderingState, getPopular, getPricePoints, getProducts } from '../lib/catalog';
+import { getCategories, getHomepageCampaigns, getOrderingState, getPopular, getPricePoints, getProduct, getProducts } from '../lib/catalog';
 import { CampaignBanners, type HomeCampaign } from '../components/campaigns/CampaignBanners';
 import { CategoryStrip } from '../components/CategoryStrip';
 import { HomeHero } from '../components/home/HomeHero';
@@ -22,6 +22,17 @@ import { ReadyKitGrid } from '../components/KitCards';
 export const revalidate = 60;
 
 const HOME_GRID = 'grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 md:grid-cols-4 min-[960px]:grid-cols-5';
+
+const BUDGET_PICK_SLUGS = [
+  'plastic-water-bottle-500-ml',
+  'handheld-vegetable-peeler-green-grip',
+  'double-layer-wire-dish-cleaning-cloth-1-piece',
+] as const;
+
+async function getBudgetPicks() {
+  const products = await Promise.all(BUDGET_PICK_SLUGS.map((slug) => getProduct(slug).catch(() => null)));
+  return products.flatMap((product) => product?.sellingPricePaise === 2000 ? [product] : []);
+}
 
 export const metadata: Metadata = pageMetadata({ title: '20Mart – Your Everyday Value Market', path: '/' });
 
@@ -63,7 +74,7 @@ async function loadHome() {
 }
 
 export default async function HomePage() {
-  const [{ categories, trending, newest, deals, pricePoints, campaigns, heroProducts, error }, ordering, featuredKits] = await Promise.all([loadHome(), getOrderingState(), listPublicKits(true, 4).catch(() => [])]);
+  const [{ categories, trending, newest, deals, pricePoints, campaigns, heroProducts, error }, ordering, featuredKits, budgetPicks] = await Promise.all([loadHome(), getOrderingState(), listPublicKits(true, 4).catch(() => []), getBudgetPicks()]);
 
   return (
     <>
@@ -90,6 +101,13 @@ export default async function HomePage() {
           <SectionHeader id="ready-made-kits" title="Ready-made Kits" subtitle="See the items included in each kit" href="/kits" />
           <ReadyKitGrid kits={featuredKits} />
           <Link href="/kits/build" className="mt-3 inline-block text-sm font-semibold text-brand-orange-700 hover:underline">Build Your Own Kit</Link>
+        </section>
+      )}
+
+      {budgetPicks.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 sm:px-6" aria-labelledby="budget-picks" id="20-picks">
+          <SectionHeader id="budget-picks" title="₹20 Picks" subtitle="Everyday essentials at ₹20 each" href="/shop?pricePoint=2000" />
+          <ProductGrid products={budgetPicks} className={HOME_GRID} />
         </section>
       )}
 
