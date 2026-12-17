@@ -7,7 +7,6 @@ import { getCategories, getHomepageCampaigns, getOrderingState, getPopular, getP
 import { CampaignBanners, type HomeCampaign } from '../components/campaigns/CampaignBanners';
 import { CategoryStrip } from '../components/CategoryStrip';
 import { HomeHero } from '../components/home/HomeHero';
-import { DealsShowcase } from '../components/home/DealsShowcase';
 import { ProductGrid } from '../components/StoreProductCard';
 import { captureException } from '@20mart/server';
 import type { Metadata } from 'next';
@@ -27,6 +26,7 @@ const BUDGET_PICK_SLUGS = [
   'plastic-water-bottle-500-ml',
   'handheld-vegetable-peeler-green-grip',
   'double-layer-wire-dish-cleaning-cloth-1-piece',
+  'wax-crayon-set-12-colours',
 ] as const;
 
 async function getBudgetPicks() {
@@ -38,11 +38,10 @@ export const metadata: Metadata = pageMetadata({ title: '20Mart – Your Everyda
 
 async function loadHome() {
   try {
-    const [categories, popular, newest, deals, pricePoints, campaigns] = await Promise.all([
+    const [categories, popular, newest, pricePoints, campaigns] = await Promise.all([
       getCategories(),
       getPopular(10),
       getProducts({ sort: 'newest', pageSize: 10, inStock: true }),
-      getProducts({ deals: true, maxPrice: 5000, sort: 'price_asc', pageSize: 5, inStock: true }),
       getPricePoints(),
       getHomepageCampaigns().catch(() => []),
     ]);
@@ -55,12 +54,11 @@ async function loadHome() {
         const fresh = newest.items.filter((p) => !shown.has(p.id));
         return (fresh.length >= 2 ? fresh : newest.items).slice(0, 5);
       })(),
-      deals: deals.items,
       pricePoints,
       campaigns: campaigns as unknown as HomeCampaign[],
       heroProducts: Array.from(
         new Map(
-          [...newest.items, ...popular, ...deals.items]
+          [...newest.items, ...popular]
             .filter((product) => product.image)
             .map((product) => [product.id, product])
         ).values()
@@ -69,12 +67,12 @@ async function loadHome() {
     };
   } catch (e) {
     captureException(e, 'db.catalog_unavailable', { category: 'db', what: 'home page' });
-    return { categories: [], trending: [], newest: [], deals: [], pricePoints: [], campaigns: [] as HomeCampaign[], heroProducts: [], error: true };
+    return { categories: [], trending: [], newest: [], pricePoints: [], campaigns: [] as HomeCampaign[], heroProducts: [], error: true };
   }
 }
 
 export default async function HomePage() {
-  const [{ categories, trending, newest, deals, pricePoints, campaigns, heroProducts, error }, ordering, featuredKits, budgetPicks] = await Promise.all([loadHome(), getOrderingState(), listPublicKits(true, 4).catch(() => []), getBudgetPicks()]);
+  const [{ categories, trending, newest, pricePoints, campaigns, heroProducts, error }, ordering, featuredKits, budgetPicks] = await Promise.all([loadHome(), getOrderingState(), listPublicKits(true, 4).catch(() => []), getBudgetPicks()]);
 
   return (
     <>
@@ -154,8 +152,6 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* 5. Steal deals under ₹50 (only when real below-MRP products exist) */}
-      <DealsShowcase products={deals} />
 
     </div>
     </>

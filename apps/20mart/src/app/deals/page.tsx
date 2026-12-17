@@ -1,34 +1,26 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Flame } from 'lucide-react';
-import { CatalogListing } from '../../components/catalog/CatalogListing';
+import { Breadcrumb } from '@20mart/ui';
 
 export const metadata: Metadata = {
   alternates: { canonical: '/deals' },
-  title: 'Daily Deals – 20Mart',
-  description: 'Everyday essentials priced below MRP at 20Mart.',
+  title: 'Daily Deals - 20Mart',
+  description: 'See what is available in Daily Deals on 20Mart.',
 };
-export const revalidate = 60;
 
-export default async function DealsPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const searchParams = await props.searchParams;
+export default function DealsPage() {
   return (
-    <CatalogListing
-      searchParams={searchParams}
-      fixed={{ deals: true }}
-      title="Today's best value deals"
-      subtitle={(total) => `${total} deal${total === 1 ? '' : 's'} below MRP`}
-      breadcrumb={[{ label: 'Home', href: '/' }, { label: 'Daily Deals' }]}
-      banner={
-        <div className="mb-4 flex items-center gap-3 rounded-2xl border border-brand-orange-200/60 bg-brand-cream p-4">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface text-brand-orange shadow-card">
-            <Flame className="h-5 w-5" aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-ink">Everyday essentials priced below MRP</p>
-            <p className="text-xs text-ink-600">No minimum purchase required.</p>
-          </div>
-        </div>
-      }
-    />
+    <div className="mx-auto max-w-7xl px-4 pb-8 pt-3 sm:px-6 sm:pt-4">
+      <Breadcrumb items={[{ label: 'Home', href: '/' }, { label: 'Daily Deals' }]} className="mb-3" />
+      <h1 className="mb-4 text-lg font-semibold text-ink sm:text-xl">Daily Deals</h1>
+      <div className="flex flex-col items-center gap-2 rounded-2xl border border-line-subtle bg-surface px-4 py-8 text-center">
+        <Flame className="h-6 w-6 text-brand-orange" aria-hidden="true" />
+        <p className="font-semibold text-ink">No daily deals right now.</p>
+        <Link href="/#20-picks" className="mt-1 rounded-lg px-3 py-2 text-sm font-semibold text-brand-orange-700 hover:underline">
+          Explore ₹20 Picks
+        </Link>
+      </div>
+    </div>
   );
 }
