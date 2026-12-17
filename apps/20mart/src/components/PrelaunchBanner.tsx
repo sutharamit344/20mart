@@ -60,12 +60,26 @@ export function PrelaunchBanner({ prelaunch: serverPrelaunch, page }: { prelaunc
 
   switch (view) {
     case 'none':
-      title = '20Mart is launching soon. Check your PIN code.';
-      actions = (
-        <button type="button" onClick={openPicker} className={primary}>
-          <MapPin className="h-4 w-4" aria-hidden /> Check PIN code
-        </button>
-      );
+      if (page === 'home') {
+        title = 'Gota, 20Mart is coming soon!';
+        body = 'Explore ₹20 Picks and Home & Kitchen kits. Add what you like to your cart, then save your shopping list. No orders or payments yet.';
+        tone = 'border-brand-orange-200/60 bg-brand-cream';
+        actions = (
+          <>
+            <Link href="/#20-picks" className={primary}>
+              Explore ₹20 Picks <ArrowRight className="h-4 w-4" aria-hidden />
+            </Link>
+            {changePin}
+          </>
+        );
+      } else {
+        title = '20Mart is launching soon. Check your PIN code.';
+        actions = (
+          <button type="button" onClick={openPicker} className={primary}>
+            <MapPin className="h-4 w-4" aria-hidden /> Check PIN code
+          </button>
+        );
+      }
       break;
     case 'checking':
       // No PIN here: during a change, `pincode` is still the previous one.
