@@ -30,7 +30,7 @@ export function launchPinView(pincode: string | null, s: Serviceability | null, 
 }
 
 const btn =
-  'inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/50';
+  'inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/50 sm:flex-initial sm:shrink-0 sm:px-4 sm:text-sm';
 const primary = `${btn} bg-brand-orange text-white hover:bg-brand-orange-700`;
 const secondary = `${btn} border border-line bg-surface text-ink-700 hover:bg-surface-muted`;
 
@@ -151,7 +151,7 @@ export function PrelaunchBanner({ prelaunch: serverPrelaunch, page }: { prelaunc
           {body && <p className="mt-0.5 text-xs text-ink-600">{body}</p>}
         </div>
       </div>
-      {actions && <div className={inlineNotify ? 'min-w-0 w-full' : 'flex flex-wrap gap-2 sm:shrink-0 sm:flex-nowrap'}>{actions}</div>}
+      {actions && <div className={inlineNotify ? 'min-w-0 w-full' : 'flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-nowrap'}>{actions}</div>}
     </section>
   );
 }

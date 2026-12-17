@@ -19,7 +19,7 @@ export function LaunchRewardProgress({ lines, valid }: { lines: readonly { produ
   const count = distinctLaunchProducts(lines);
   const remaining = Math.max(0, PRELAUNCH_REWARD_MIN_PRODUCTS - count);
   return (
-    <div role="status" className="space-y-1 text-xs text-ink-700">
+    <div role="status" className="space-y-0.5 text-xs leading-snug text-ink-700">
       <p className="font-semibold">{Math.min(count, PRELAUNCH_REWARD_MIN_PRODUCTS)} of {PRELAUNCH_REWARD_MIN_PRODUCTS} different products added</p>
       <p>
         {remaining

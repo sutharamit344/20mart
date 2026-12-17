@@ -64,16 +64,16 @@ export function InterestForm({ pincode }: { pincode: string }) {
       }}
     >
       <p className="text-xs text-ink-600">Want 20Mart in your area? Leave your email to request an update if delivery becomes available.</p>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <input
           type="email"
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@example.com"
-          className="flex-1 min-w-0 rounded-xl border border-line px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-orange/40"
+          className="min-w-[180px] flex-1 rounded-xl border border-line px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-orange/40"
         />
-        <button type="submit" disabled={state === 'busy'} className="rounded-xl bg-ink px-3 py-2 text-xs font-bold text-white disabled:opacity-60">
+        <button type="submit" disabled={state === 'busy'} className="shrink-0 rounded-xl bg-ink px-3 py-2 text-xs font-bold text-white disabled:opacity-60">
           {state === 'busy' ? '…' : 'Notify me'}
         </button>
       </div>
@@ -137,7 +137,7 @@ export const LocationPicker: React.FC = () => {
         role="dialog"
         aria-modal="true"
         aria-labelledby="loc-title"
-        className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-pop space-y-4 max-h-[90dvh] overflow-y-auto"
+        className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-pop space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">

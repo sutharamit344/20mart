@@ -64,6 +64,8 @@ export default function CartPage() {
   const [updatingLineId, setUpdatingLineId] = useState<string | null>(null);
   const [removingKit, setRemovingKit] = useState<string | null>(null);
   const [expandedKits, setExpandedKits] = useState<Record<string, boolean>>({});
+  const mobileBarRef = useRef<HTMLDivElement>(null);
+  const [mobileBarHeight, setMobileBarHeight] = useState(0);
   const kitGroups = cart.kitGroups ?? [];
   const kitSavings = cart.customKitSavingsPaise ?? 0;
   const kitQuantities = new Map<string,number>();
@@ -87,6 +89,16 @@ export default function CartPage() {
     viewed.current = true;
     track('CART_VIEWED');
   }, [cartReady]);
+
+  useEffect(() => {
+    const el = mobileBarRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const update = () => setMobileBarHeight(Math.ceil(el.getBoundingClientRect().height));
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [cartReady, cart.lines.length, livePrelaunch, pincode, serviceability, status, info]);
 
   // Loading and empty use the SAME layout (EmptyCart), so the page height does not change when an empty
   // cart finishes loading — the footer used to jump down (CLS 0.267 on desktop).
@@ -117,9 +129,12 @@ export default function CartPage() {
   const discount = mode === false ? cart.discountPaise : 0;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-32 pt-3 sm:px-6 sm:pt-4 md:pb-10">
+    <div
+      className="mx-auto max-w-7xl px-4 pb-32 pt-3 sm:px-6 sm:pt-4 md:pb-10"
+      style={mobileBarHeight ? { paddingBottom: `${mobileBarHeight + 16}px` } : undefined}
+    >
       <Breadcrumb items={[{ label: 'Home', href: '/' }, { label: 'Cart' }]} className="mb-3" />
-      <div className="mb-4 flex items-end justify-between gap-2">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="text-lg font-semibold text-ink sm:text-xl">Shopping cart</h1>
           <p className="mt-0.5 text-xs text-ink-500">
@@ -127,7 +142,7 @@ export default function CartPage() {
           </p>
         </div>
         {confirmClear ? (
-          <div className="flex shrink-0 items-center gap-2 text-sm" role="group" aria-label="Confirm clearing the cart">
+          <div className="ml-auto flex shrink-0 items-center gap-2 text-sm" role="group" aria-label="Confirm clearing the cart">
             <span className="text-ink-500">Clear cart?</span>
             <button
               type="button"
@@ -144,7 +159,7 @@ export default function CartPage() {
           <button
             type="button"
             onClick={() => setConfirmClear(true)}
-            className="h-8 shrink-0 rounded-lg px-2.5 text-sm font-medium text-ink-500 hover:bg-surface-muted hover:text-danger"
+            className="ml-auto h-8 shrink-0 rounded-lg px-2.5 text-sm font-medium text-ink-500 hover:bg-surface-muted hover:text-danger"
           >
             Clear cart
           </button>
@@ -156,13 +171,21 @@ export default function CartPage() {
           {prelaunch && !pinEligible ? (
             <PrelaunchBanner prelaunch page="cart" />
           ) : prelaunch ? (
-            <div className={`${panel} flex items-start gap-2 p-3 text-sm text-ink-700`}>
-              <ClipboardList className="mt-0.5 h-4 w-4 shrink-0 text-brand-green" aria-hidden />
-              <div className="min-w-0 space-y-1">
-                <p><b className="font-semibold text-ink">20Mart is launching soon in your area.</b> We are not taking orders yet.</p>
-                <LaunchRewardProgress lines={cart.lines} valid={!cart.hasIssues} />
+            <div className={`${panel} flex flex-col gap-2 p-3 text-sm text-ink-700 sm:flex-row sm:items-start sm:justify-between sm:gap-3`}>
+              <div className="flex min-w-0 flex-1 items-start gap-2">
+                <ClipboardList className="mt-0.5 h-4 w-4 shrink-0 text-brand-green" aria-hidden />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p><b className="font-semibold text-ink">20Mart is launching soon in your area.</b> We are not taking orders yet.</p>
+                  <LaunchRewardProgress lines={cart.lines} valid={!cart.hasIssues} />
+                </div>
               </div>
-              <button type="button" onClick={openPicker} className="ml-auto shrink-0 font-semibold text-brand-orange-700 hover:underline">Change PIN code</button>
+              <button
+                type="button"
+                onClick={openPicker}
+                className="self-start pl-6 text-xs font-semibold text-brand-orange-700 hover:underline sm:shrink-0 sm:pl-0 sm:text-sm"
+              >
+                Change PIN code
+              </button>
             </div>
           ) : (
             <CartLocation />
@@ -244,7 +267,7 @@ export default function CartPage() {
                     </div>
                   </div>
                 </div>
-                <div id={'kit-cart-items-' + g.id} hidden={!expanded} className="ml-[76px] mt-1 sm:ml-[92px]">
+                <div id={'kit-cart-items-' + g.id} hidden={!expanded} className="mt-2 pl-2 sm:pl-[92px]">
                   {priced && <p className="mt-1 text-xs text-ink-600">Items separately: {separate > g.sellingPricePaise! ? <><del>{formatPaise(separate)}</del> / Save {formatPaise(separate-g.sellingPricePaise!)}</> : formatPaise(separate)}</p>}
                   <ul className="my-2 space-y-2">
                     {parts.map(({ row, quantity }) => <li key={row.id} className="flex items-center gap-2 text-xs">
@@ -341,15 +364,21 @@ export default function CartPage() {
       </div>
 
       {/* Mobile sticky checkout bar (above the bottom navigation) */}
-      <div data-mobile-action-bar className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface/95 px-4 py-2 backdrop-blur supports-[backdrop-filter]:bg-surface/90 md:hidden">
-        <div className="mx-auto flex max-w-md items-center justify-between gap-3">
-          <div className="leading-tight">
+      <div
+        ref={mobileBarRef}
+        data-mobile-action-bar
+        className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface/95 px-3 py-2 backdrop-blur supports-[backdrop-filter]:bg-surface/90 sm:px-4 md:hidden"
+      >
+        <div className="mx-auto flex max-w-md flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="min-w-0 leading-tight">
             <p className="text-2xs text-ink-500">{discount > 0 ? 'After coupon' : 'Subtotal'}</p>
             <p className="text-base font-bold tabular-nums text-ink">{formatPaise(cart.subtotalPaise - discount)}</p>
           </div>
-          <div className="max-w-[220px] flex-1">
-            {showCheckoutAction && <CheckoutButton enabled={canCheckout} guest={guest} prelaunch={prelaunch} paused={orderingPaused} />}
-          </div>
+          {showCheckoutAction && (
+            <div className="min-w-[185px] flex-1 basis-[185px] sm:max-w-[230px]">
+              <CheckoutButton enabled={canCheckout} guest={guest} prelaunch={prelaunch} paused={orderingPaused} />
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -358,7 +387,7 @@ export default function CartPage() {
 
 function CheckoutButton({ enabled, guest, prelaunch = false, paused = false }: { enabled: boolean; guest: boolean; prelaunch?: boolean; paused?: boolean }) {
   const href = prelaunch ? '/prelaunch' : guest ? '/auth?returnTo=/checkout' : '/checkout';
-  const cls = 'flex h-11 w-full items-center justify-center gap-1.5 rounded-xl text-sm font-semibold transition-colors';
+  const cls = 'flex h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition-colors';
   if (!enabled) {
     return (
       <span className={`${cls} cursor-not-allowed bg-surface-muted text-ink-400`} aria-disabled="true">
@@ -425,8 +454,8 @@ function CartRow({
             <Trash2 className="h-4 w-4" />
           </button>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="leading-tight">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="min-w-0 leading-tight">
             <span className="block text-sm font-bold tabular-nums text-ink">{formatPaise(line.unitPricePaise)}</span>
             {line.mrpPaise > line.unitPricePaise && (
               <span className="block text-2xs tabular-nums text-ink-400">
@@ -435,7 +464,7 @@ function CartRow({
             )}
           </div>
           {!blocked && (
-            <div className="flex h-9 items-center overflow-hidden rounded-lg border border-line bg-surface">
+            <div className="flex h-9 shrink-0 items-center overflow-hidden rounded-lg border border-line bg-surface">
               <button
                 type="button"
                 aria-label={`Decrease quantity of ${line.name}`}

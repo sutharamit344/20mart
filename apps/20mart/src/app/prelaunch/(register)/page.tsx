@@ -229,7 +229,7 @@ export default function PrelaunchPage() {
               Mobile number
             </h2>
             {accountPhone || verified ? (
-              <div className="flex items-center justify-between gap-2 rounded-xl bg-success-soft px-3 py-2.5 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-success-soft px-3 py-2.5 text-sm">
                 <span className="flex items-center gap-2 font-semibold text-success">
                   <BadgeCheck className="h-4 w-4" aria-hidden /> Verified · <span className="tabular-nums">{maskE164(accountPhone ?? verified!.e164)}</span>
                 </span>

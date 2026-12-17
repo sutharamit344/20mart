@@ -184,7 +184,8 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ product, r
           {hasBulkPricing && (
             <section className="overflow-hidden rounded-xl border border-line-subtle" aria-labelledby="pd-bulk-price">
               <h2 id="pd-bulk-price" className="px-3 pt-2.5 text-sm font-semibold text-ink">Bulk Price</h2>
-              <table className="w-full text-sm">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
                 <thead className="text-left text-2xs text-ink-500">
                   <tr><th scope="col" className="px-3 py-1.5">Quantity</th><th scope="col" className="px-3 py-1.5">Rate per piece</th></tr>
                 </thead>
@@ -206,6 +207,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ product, r
                   )}
                 </tbody>
               </table>
+              </div>
               <p className="border-t border-line-subtle px-3 py-2 text-sm font-semibold tabular-nums" aria-live="polite">
                 {quoteRequired ? 'Final rate and availability confirmed by our team.' : <>{selectedQty} × {formatPaise(unitPrice)} = {formatPaise(qtyTotal)}</>}
               </p>
@@ -267,7 +269,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ product, r
           )}
 
           {/* Purchase */}
-          <div ref={mainActionsRef} className="flex items-center gap-2">
+          <div ref={mainActionsRef} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
             <div className="flex h-11 shrink-0 items-center overflow-hidden rounded-xl border border-line bg-surface">
               <button
                 type="button"

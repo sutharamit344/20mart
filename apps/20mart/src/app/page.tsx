@@ -71,15 +71,15 @@ export default async function HomePage() {
     <JsonLd data={[organizationJsonLd(), websiteJsonLd()]} />
     <TrackView name="HOME_VIEWED" />
     <div className="space-y-8 pb-8 sm:space-y-10">
-      {/* Category chips + hero (shared components) */}
+      {/* Hero + launch banner + category chips (shared components) */}
       <div className="space-y-3 pt-3">
-        <CategoryStrip categories={categories} />
+        <HomeHero products={heroProducts} orderingPaused={ordering.paused} />
         {ordering.prelaunch && (
           <div className="mx-auto max-w-7xl px-4 empty:hidden sm:px-6">
             <PrelaunchBanner prelaunch page="home" />
           </div>
         )}
-        <HomeHero products={heroProducts} orderingPaused={ordering.paused} />
+        <CategoryStrip categories={categories} />
       </div>
 
       {/* Live campaigns from the admin (never inactive, scheduled or expired) */}

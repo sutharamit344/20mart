@@ -92,7 +92,7 @@ describe('checkout-unavailable messaging', () => {
   it('the cart shows the paused notice and a disabled "Ordering paused" button; header/catalog stop promising delivery', () => {
     const cart = readFileSync(path.join(STOREFRONT, 'app/cart/page.tsx'), 'utf8');
     expect(cart).toContain('const orderingPaused = isOrderingPaused(info);');
-    expect(cart).toContain('!orderingPaused;'); // part of canCheckout
+    expect(cart).toContain('(prelaunch || !orderingPaused);'); // part of canCheckout
     expect(cart).toContain('Ordering is temporarily paused.');
     expect(cart).toMatch(/paused \? 'Ordering paused'/);
     const picker = readFileSync(path.join(STOREFRONT, 'components/LocationPicker.tsx'), 'utf8');
@@ -114,10 +114,21 @@ describe('checkout-unavailable messaging', () => {
     expect(footer).toContain('Direct to your doorstep');
   });
 
+  it('narrow cart layout stacks Change PIN code below the launch message and reserves sticky bar height', () => {
+    const cart = readFileSync(path.join(STOREFRONT, 'app/cart/page.tsx'), 'utf8');
+    expect(cart).toContain('flex-col gap-2 p-3 text-sm text-ink-700 sm:flex-row');
+    expect(cart).toContain('ResizeObserver');
+    expect(cart).toContain('paddingBottom');
+    expect(cart).toContain('flex-wrap items-center justify-between gap-x-3 gap-y-2');
+    const banner = readFileSync(path.join(STOREFRONT, 'components/PrelaunchBanner.tsx'), 'utf8');
+    expect(banner).toContain('whitespace-nowrap');
+    expect(banner).toContain('flex-1');
+  });
+
   it('while paused the cart drops delivery, free-delivery and minimum-order messaging', () => {
     const cart = readFileSync(path.join(STOREFRONT, 'app/cart/page.tsx'), 'utf8');
-    expect(cart).toContain('{freeAt > 0 && !prelaunch && !orderingPaused && ('); // "Add ₹X more for free delivery"
-    expect(cart).toMatch(/\{!prelaunch && !orderingPaused && \([\s\S]{0,120}>Delivery</); // "Calculated at checkout"
+    expect(cart).toContain('{freeAt > 0 && mode === false && !orderingPaused && ('); // "Add ₹X more for free delivery"
+    expect(cart).toMatch(/\{mode === false && !orderingPaused && \([\s\S]{0,120}>Delivery</); // "Calculated at checkout"
     expect(cart).toContain('{belowMin && info && !orderingPaused && (');
     expect(cart).toContain("orderingPaused ? 'Items total' : 'Estimated total'");
     expect(cart).toContain("'No order can be placed right now.'");
